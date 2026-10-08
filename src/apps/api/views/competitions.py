@@ -34,7 +34,7 @@ from competitions.models import Tag, Competition, Phase, CompetitionCreationTask
 from competitions.public_competitions import DEFAULT_FILTER_MODE, DEFAULT_ORDERING, FILTER_MODE_AND, FILTER_MODE_OR, \
     ORDERINGS, get_public_competitions, read_tag_ids, read_date
 from competitions.tagging import suggest_tags_for_competition
-from competitions.deletion import CompetitionDeleter, CompetitionDeletionCollector, CompetitionDeletionPreview
+from competitions.competition_deletion import CompetitionDeleter, CompetitionDeletionCollector, CompetitionDeletionPreview
 from datasets.models import Data
 from profiles.models import Membership
 from competitions.tasks import batch_send_email, manual_migration, create_competition_dump
