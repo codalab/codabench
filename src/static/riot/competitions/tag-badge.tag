@@ -1,5 +1,5 @@
 <tag-badge>
-    <a class="bc-tag" href="{ get_tag_url() }" style="{ get_category_style() }" title="{ get_category_name() }">
+    <a class="benchmark-card-tag" href="{ get_tag_url() }" style="{ get_category_style() }" title="{ get_category_name() }">
         { get_tag_name() }
     </a>
 
