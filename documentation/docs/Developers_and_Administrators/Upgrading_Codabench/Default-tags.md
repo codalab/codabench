@@ -6,4 +6,4 @@ After the upgrade, initialize the default tag categories and tags in the databas
 docker compose exec django ./manage.py init_tags
 ```
 
-More information in [Tag Management](../Administrator-procedures.md#tag-management).
+More information in [Tag Management](../Administrative_Procedures/Tag-Management.md).
