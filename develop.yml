@@ -25,7 +25,7 @@ services:
     container_name: django
     build: 
       context: .
-      dockerfile: packaging/container/Containerfile
+      dockerfile: packaging/container/Containerfile.develop
     image: django_site-worker
     # NOTE: We use watchmedo to reload gunicorn nicely, Uvicorn + Gunicorn reloads don't work well
     command: ["python manage.py migrate --no-input && python manage.py collectstatic --no-input && cd /app/src && watchmedo auto-restart -p '*.py' --recursive -- python3 ./gunicorn_run.py"]
