@@ -7,7 +7,7 @@ cd codabench
 touch maintenance_mode/maintenance.on
 ./bin/pg_dump.py  # Optional: back up the database
 git pull
-docker compose build && docker compose up -d
+docker compose pull && docker compose up -d
 rm maintenance_mode/maintenance.on
 ```
 
