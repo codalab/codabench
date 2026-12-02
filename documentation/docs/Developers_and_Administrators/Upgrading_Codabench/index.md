@@ -33,7 +33,7 @@ docker compose up -d
 
 If your `docker-compose.yml` pins an image tag instead of `latest`, change it to the new version first.
 
-**Podman** (worker started with `run_podman.sh`, as described in [Compute Worker Management with Podman](../../Organizers/Running_a_benchmark/Compute-worker-installation-with-Podman.md)):
+**Podman** (worker started with `run_podman.sh`, as described in [Compute Worker Management with Podman](../../Organizers/Running_a_benchmark/Compute-Worker-Management---Setup.md#requirements-podman)):
 
 ```sh
 podman stop compute_worker && podman rm compute_worker
