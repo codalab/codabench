@@ -3195,7 +3195,7 @@
 </span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>docker<span class="w"> </span>compose<span class="w"> </span>up<span class="w"> </span>-d
 </span></code></pre></div>
 <p>If your <code>docker-compose.yml</code> pins an image tag instead of <code>latest</code>, change it to the new version first.</p>
-<p><strong>Podman</strong> (worker started with <code>run_podman.sh</code>, as described in <a href="../../Organizers/Running_a_benchmark/Compute-worker-installation-with-Podman/">Compute Worker Management with Podman</a>):</p>
+<p><strong>Podman</strong> (worker started with <code>run_podman.sh</code>, as described in <a href="../../Organizers/Running_a_benchmark/Compute-Worker-Management---Setup/#requirements-podman">Compute Worker Management with Podman</a>):</p>
 <div class="language-sh highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>podman<span class="w"> </span>stop<span class="w"> </span>compute_worker<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span>podman<span class="w"> </span>rm<span class="w"> </span>compute_worker
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>podman<span class="w"> </span>pull<span class="w"> </span>codalab/codabench-compute-worker:latest
 </span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>./run_podman.sh
