@@ -86,7 +86,7 @@
 
         {% if papers %}
             <p class="papers-results-count">
-                <strong>{{ total_papers }}</strong> paper{{ total_papers|pluralize }} matching your search
+                <strong>{{ total_papers }}</strong> paper{{ total_papers|pluralize }}{% if filter_pills %} matching your search{% endif %}
             </p>
             <div class="hb-grid">
                 {% for paper in papers %}
