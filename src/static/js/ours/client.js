@@ -410,6 +410,9 @@ CODALAB.api = {
     get_current_orphan_files_job: () => {
         return CODALAB.api.request('GET', `${URLS.API}analytics/orphan-files/current/`);
     },
+    cancel_orphan_files_job: (task_id) => {
+        return CODALAB.api.request('POST',`${URLS.API}analytics/orphan-files/jobs/${task_id}/cancel/`, {});
+    },
     /*---------------------------------------------------------------------
          User Quota and Cleanup
     ---------------------------------------------------------------------*/

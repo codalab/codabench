@@ -1,14 +1,27 @@
 from django.contrib import admin
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.urls import reverse
 from django.utils.html import format_html
 
 from .models import OrphanFileCandidate, OrphanFilesJob
 
-from .orphan_files.storage import (
-    get_allowed_prefixes,
-    get_allowed_prefixes_by_bucket,
-)
+from .orphan_files.storage import get_allowed_prefixes, get_allowed_prefixes_by_bucket
 from .orphan_files.cleanup import filter_candidates_by_prefix
+
+
+ACTIVE_ORPHAN_JOB_STATUSES = (
+    OrphanFilesJob.Status.PENDING,
+    OrphanFilesJob.Status.STARTED,
+    OrphanFilesJob.Status.PROGRESS,
+    OrphanFilesJob.Status.CANCELLING,
+)
+
+
+def has_active_orphan_job():
+    return OrphanFilesJob.objects.filter(
+        status__in=ACTIVE_ORPHAN_JOB_STATUSES,
+    ).exists()
 
 
 class OrphanFilePrefixFilter(admin.SimpleListFilter):
@@ -51,6 +64,7 @@ class OrphanFilesJobAdmin(admin.ModelAdmin):
         "source_scan",
         "created_at",
         "started_at",
+        "cancel_requested_at",
         "completed_at",
         "heartbeat_at",
         "view_candidates",
@@ -78,6 +92,7 @@ class OrphanFilesJobAdmin(admin.ModelAdmin):
         "source_scan",
         "created_at",
         "started_at",
+        "cancel_requested_at",
         "completed_at",
         "heartbeat_at",
         "result",
@@ -100,20 +115,42 @@ class OrphanFilesJobAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
+
         if not request.user.is_superuser:
             return False
 
-        if obj is not None:
-            return obj.status not in (
-                OrphanFilesJob.Status.PENDING,
-                OrphanFilesJob.Status.STARTED,
-                OrphanFilesJob.Status.PROGRESS,
-            )
+        if has_active_orphan_job():
+            return False
 
         return True
 
+    def delete_model(self, request, obj):
+
+        with transaction.atomic():
+
+            if not self.has_delete_permission(request, obj):
+                raise PermissionDenied(
+                    "Cannot delete jobs while an orphan files "
+                    "operation is active."
+                )
+
+            super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+
+        with transaction.atomic():
+
+            if not self.has_delete_permission(request):
+                raise PermissionDenied(
+                    "Cannot delete jobs while an orphan files "
+                    "operation is active."
+                )
+
+            super().delete_queryset(request, queryset)
+
     @admin.display(description="Candidates")
     def view_candidates(self, obj):
+
         if obj.job_type != OrphanFilesJob.JobType.SCAN:
             return "-"
 
@@ -190,9 +227,11 @@ class OrphanFileCandidateAdmin(admin.ModelAdmin):
 
     @admin.display(description="Size", ordering="size")
     def formatted_size(self, obj):
+
         size = float(obj.size)
 
         for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+
             if size < 1024 or unit == "TiB":
                 return f"{size:.2f} {unit}"
 
@@ -205,16 +244,32 @@ class OrphanFileCandidateAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
+
         if not request.user.is_superuser:
             return False
 
-        if obj is not None:
-            return not OrphanFilesJob.objects.filter(
-                status__in=[
-                    OrphanFilesJob.Status.PENDING,
-                    OrphanFilesJob.Status.STARTED,
-                    OrphanFilesJob.Status.PROGRESS,
-                ]
-            ).exists()
+        return not has_active_orphan_job()
 
-        return True
+    def delete_model(self, request, obj):
+
+        with transaction.atomic():
+
+            if not self.has_delete_permission(request, obj):
+                raise PermissionDenied(
+                    "Cannot delete candidates while an orphan "
+                    "files operation is active."
+                )
+
+            super().delete_model(request, obj)
+
+    def delete_queryset(self, request, queryset):
+
+        with transaction.atomic():
+
+            if not self.has_delete_permission(request):
+                raise PermissionDenied(
+                    "Cannot delete candidates while an orphan "
+                    "files operation is active."
+                )
+
+            super().delete_queryset(request, queryset)

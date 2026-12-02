@@ -14,6 +14,8 @@ from django.db.models import Q
 
 from analytics.models import OrphanFilesJob, OrphanFileCandidate
 
+from .cancellation import OrphanJobCancellation, OrphanJobCancelled
+
 MAX_GRACE_DAYS = 3650
 MAX_SELECTED_OBJECTS = 100
 
@@ -25,15 +27,34 @@ class CleanupResult:
     deleted: int = 0
     skipped: int = 0
     failed: int = 0
+    cancelled: bool = False
     errors: list = field(default_factory=list)
+
+    @property
+    def processed(self):
+        return (
+            self.deleted
+            + self.skipped
+            + self.failed
+        )
+
+    @property
+    def remaining(self):
+        return max(
+            0,
+            self.candidates - self.processed,
+        )
 
     def as_dict(self):
         return {
             "mode": self.mode,
             "candidates": self.candidates,
+            "processed": self.processed,
             "deleted": self.deleted,
             "skipped": self.skipped,
             "failed": self.failed,
+            "remaining": self.remaining,
+            "cancelled": self.cancelled,
             "errors": self.errors[:100],
         }
 
@@ -137,12 +158,7 @@ def cleanup_orphan_files(
         )
 
 
-def _cleanup_orphan_files(
-    scan_job,
-    cleanup_job,
-    mode="all",
-    selected_objects=None,
-):
+def _cleanup_orphan_files(scan_job, cleanup_job, mode="all", selected_objects=None):
     """
     Delete eligible candidates from a persisted scan.
 
@@ -150,7 +166,11 @@ def _cleanup_orphan_files(
 
     Managed storage and reference writes must be paused
     externally during physical deletion.
+
+    Cancellation is cooperative and only takes effect
+    between candidate processing operations.
     """
+
     if scan_job.job_type != OrphanFilesJob.JobType.SCAN:
         raise ValueError("Invalid source scan")
 
@@ -165,14 +185,12 @@ def _cleanup_orphan_files(
 
     prefix = cleanup_job.prefix
 
-    # A targeted scan cannot be used outside its original scope.
     if scan_job.prefix is not None and prefix != scan_job.prefix:
         raise ValueError("Cleanup prefix outside source scan scope")
 
     if mode == "prefix" and prefix is None:
         raise ValueError("Missing cleanup prefix")
 
-    # For all/selected modes, the cleanup inherits the scan scope.
     if mode != "prefix" and prefix != scan_job.prefix:
         raise ValueError("Invalid cleanup prefix")
 
@@ -223,7 +241,9 @@ def _cleanup_orphan_files(
         candidates = candidates.filter(selection)
 
         if candidates.count() != len(identities):
-            raise ValueError("Some selected candidates are not eligible")
+            raise ValueError(
+                "Some selected candidates are not eligible"
+            )
 
     elif selected_objects is not None:
         raise ValueError("Invalid selection for cleanup mode")
@@ -231,145 +251,185 @@ def _cleanup_orphan_files(
     result = CleanupResult(mode=mode)
     result.candidates = candidates.count()
 
-    backends = get_storage_backends()
-
-    clients = {
-        bucket: storage.connection.meta.client
-        for bucket, storage in backends.items()
-    }
-
-    cutoff = timezone.now() - timedelta(
-        days=scan_job.grace_period_days
+    cancellation = OrphanJobCancellation(
+        job_id=cleanup_job.pk,
     )
 
-    last_heartbeat = timezone.now()
-    last_pk = 0
+    try:
 
-    while True:
+        cancellation.check(force=True)
 
-        batch = list(
-            candidates.filter(pk__gt=last_pk)
-            .order_by("pk")[:500]
+        backends = get_storage_backends()
+
+        clients = {
+            bucket: storage.connection.meta.client
+            for bucket, storage in backends.items()
+        }
+
+        cutoff = timezone.now() - timedelta(
+            days=scan_job.grace_period_days
         )
 
-        if not batch:
-            break
+        last_heartbeat = timezone.now()
+        last_pk = 0
 
-        for candidate in batch:
+        while True:
 
-            last_pk = candidate.pk
+            cancellation.check(force=True)
 
-            now = timezone.now()
-
-            if (
-                now - last_heartbeat
-            ).total_seconds() >= 30:
-
-                OrphanFilesJob.objects.filter(
-                    pk=cleanup_job.pk,
-                ).update(
-                    heartbeat_at=now,
-                    result=result.as_dict(),
-                )
-
-                last_heartbeat = now
-
-            candidate_status = (
-                OrphanFileCandidate.Status.SKIPPED
+            batch = list(
+                candidates.filter(pk__gt=last_pk)
+                .order_by("pk")[:500]
             )
-            error = ""
 
-            try:
-                if not is_allowed_object(
-                    candidate.bucket,
-                    candidate.key,
-                ):
-                    error = "Object outside allowed prefixes"
+            if not batch:
+                break
 
-                elif candidate.bucket not in clients:
-                    raise RuntimeError("Storage backend unavailable")
+            for candidate in batch:
 
-                else:
-                    client = clients[candidate.bucket]
+                # Cancellation checkpoint BEFORE processing
+                # the next candidate.
+                cancellation.check()
 
-                    current = get_current_object(
-                        client,
-                        candidate.bucket,
-                        candidate.key,
+                last_pk = candidate.pk
+
+                now = timezone.now()
+
+                if (
+                    now - last_heartbeat
+                ).total_seconds() >= 30:
+
+                    OrphanFilesJob.objects.filter(
+                        pk=cleanup_job.pk,
+                    ).update(
+                        heartbeat_at=now,
+                        result=result.as_dict(),
                     )
 
-                    if current is None:
-                        error = "Object no longer exists"
+                    last_heartbeat = now
 
-                    elif (
-                        not candidate.etag
-                        or current.get("ETag", "").strip('"')
-                        != candidate.etag
-                    ):
-                        error = "Object ETag has changed"
+                candidate_status = (
+                    OrphanFileCandidate.Status.SKIPPED
+                )
 
-                    elif not same_s3_timestamp(
-                        candidate.last_modified,
-                        current["LastModified"],
-                    ):
-                        error = "Object modification date has changed"
+                error = ""
 
-                    elif current["ContentLength"] != candidate.size:
-                        error = "Object size has changed"
+                try:
 
-                    elif current["LastModified"] > cutoff:
-                        error = "Object is inside the grace period"
-
-                    elif is_still_referenced(
+                    if not is_allowed_object(
                         candidate.bucket,
                         candidate.key,
                     ):
-                        error = "Object is referenced in PostgreSQL"
+                        error = "Object outside allowed prefixes"
+
+                    elif candidate.bucket not in clients:
+                        raise RuntimeError(
+                            "Storage backend unavailable"
+                        )
 
                     else:
-                        client.delete_object(
-                            Bucket=candidate.bucket,
-                            Key=candidate.key,
+
+                        client = clients[candidate.bucket]
+
+                        current = get_current_object(
+                            client,
+                            candidate.bucket,
+                            candidate.key,
                         )
 
-                        candidate_status = (
-                            OrphanFileCandidate.Status.DELETED
-                        )
+                        if current is None:
+                            error = "Object no longer exists"
 
-            except Exception as exc:
+                        elif (
+                            not candidate.etag
+                            or current.get("ETag", "").strip('"')
+                            != candidate.etag
+                        ):
+                            error = "Object ETag has changed"
 
-                candidate_status = (
-                    OrphanFileCandidate.Status.FAILED
+                        elif not same_s3_timestamp(
+                            candidate.last_modified,
+                            current["LastModified"],
+                        ):
+                            error = (
+                                "Object modification date has changed"
+                            )
+
+                        elif current["ContentLength"] != candidate.size:
+                            error = "Object size has changed"
+
+                        elif current["LastModified"] > cutoff:
+                            error = "Object is inside the grace period"
+
+                        elif is_still_referenced(
+                            candidate.bucket,
+                            candidate.key,
+                        ):
+                            error = (
+                                "Object is referenced in PostgreSQL"
+                            )
+
+                        else:
+
+                            client.delete_object(
+                                Bucket=candidate.bucket,
+                                Key=candidate.key,
+                            )
+
+                            candidate_status = (
+                                OrphanFileCandidate.Status.DELETED
+                            )
+
+                except Exception as exc:
+
+                    candidate_status = (
+                        OrphanFileCandidate.Status.FAILED
+                    )
+
+                    error = str(exc)
+
+                # Always persist the outcome of the current
+                # candidate before checking cancellation again.
+                candidate.status = candidate_status
+                candidate.error = error
+                candidate.processed_at = timezone.now()
+
+                candidate.save(
+                    update_fields=[
+                        "status",
+                        "error",
+                        "processed_at",
+                    ],
                 )
-                error = str(exc)
 
-            candidate.status = candidate_status
-            candidate.error = error
-            candidate.processed_at = timezone.now()
+                if candidate_status == OrphanFileCandidate.Status.DELETED:
 
-            candidate.save(
-                update_fields=[
-                    "status",
-                    "error",
-                    "processed_at",
-                ],
-            )
+                    result.deleted += 1
 
-            if candidate_status == OrphanFileCandidate.Status.DELETED:
-                result.deleted += 1
+                elif candidate_status == OrphanFileCandidate.Status.SKIPPED:
 
-            elif candidate_status == OrphanFileCandidate.Status.SKIPPED:
-                result.skipped += 1
+                    result.skipped += 1
 
-            else:
-                result.failed += 1
+                else:
 
-                if len(result.errors) < 100:
-                    result.errors.append({
-                        "bucket": candidate.bucket,
-                        "key": candidate.key,
-                        "error": error,
-                    })
+                    result.failed += 1
+
+                    if len(result.errors) < 100:
+                        result.errors.append({
+                            "bucket": candidate.bucket,
+                            "key": candidate.key,
+                            "error": error,
+                        })
+
+                # Cancellation checkpoint AFTER the current
+                # candidate has been fully processed.
+                cancellation.check()
+
+        cancellation.check(force=True)
+
+    except OrphanJobCancelled:
+
+        result.cancelled = True
 
     return result.as_dict()
 

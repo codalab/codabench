@@ -177,6 +177,7 @@
                     class="ui primary button {loading: orphan_scan_running, disabled: orphan_scan_running || orphan_cleanup_running}"
                     onclick={startOrphanScan}
                     disabled={
+                        orphan_cancel_pending ||
                         orphan_jobs_loading ||
                         orphan_jobs_error ||
                         orphan_jobs_polling ||
@@ -192,6 +193,7 @@
                     class="ui button {loading: orphan_scan_importing}"
                     onclick={loadLastOrphanScan}
                     disabled={
+                        orphan_cancel_pending ||
                         orphan_jobs_loading ||
                         orphan_jobs_polling ||
                         orphan_jobs_error ||
@@ -206,32 +208,44 @@
             </div>
             <div if={orphan_scan_running} class="ui info message">
                 <i class="spinner loading icon"></i>
-                Scan in progress... ({orphan_scan_prefix || "All file types"})
-                <span if={orphan_scan_status}>
-                    ({orphan_scan_status})
-                </span>
+                {orphan_scan_status === "CANCELLING" ? "Cancellation in progress..." : "Scan in progress..."}
+                ({orphan_scan_prefix || "All file types"})
+                <span if={orphan_scan_status}>({orphan_scan_status})</span>
+                <button type="button" class="ui small red button {loading: orphan_cancel_pending}"
+                    onclick={cancelOrphanJob} disabled={!canCancelOrphanJob()}>
+                    <i class="stop icon"></i> Stop scan
+                </button>
+            </div>
+            <div if={orphan_scan_status === "CANCELLED"} class="ui warning message">
+                Scan cancelled. No partial scan report is available for cleanup.
             </div>
             <div if={orphan_scan_error} class="ui negative message">
                 {orphan_scan_error}
             </div>
             <div if={orphan_cleanup_running} class="ui info message">
                 <i class="spinner loading icon"></i>
-                Cleanup progress... ({orphan_active_cleanup_prefix || "All file types"})
-                <span if={orphan_cleanup_status}>
-                    ({orphan_cleanup_status})
-                </span>
+                {orphan_cleanup_status === "CANCELLING" ? "Cancellation in progress..." : "Cleanup in progress..."}
+                ({orphan_active_cleanup_prefix || "All file types"})
+                <span if={orphan_cleanup_status}>({orphan_cleanup_status})</span>
+                <button type="button" class="ui small red button {loading: orphan_cancel_pending}"
+                    onclick={cancelOrphanJob} disabled={!canCancelOrphanJob()}>
+                    <i class="stop icon"></i> Stop cleanup
+                </button>
+            </div>
+            <div if={orphan_cleanup_status === "CANCELLED"} class="ui warning message">
+                Cleanup cancelled. Files already deleted are not restored.
             </div>
             <div if={orphan_cleanup_error} class="ui negative message">
                 {orphan_cleanup_error}
             </div>
             <div if={orphan_cleanup_result}
-                class="ui message {positive: orphan_cleanup_result.failed === 0, warning: orphan_cleanup_result.failed > 0}">
-                <div class="header">Cleanup completed</div>
+                class="ui message {positive: orphan_cleanup_status === 'SUCCESS' && orphan_cleanup_result.failed === 0, warning: orphan_cleanup_status === 'CANCELLED' || orphan_cleanup_result.failed > 0}">
+                <div class="header">{orphan_cleanup_status === "CANCELLED" ? "Partial cleanup results" : "Cleanup completed"}</div>
                 <p>
-                    Candidates: {orphan_cleanup_result.candidates} |
-                    Deleted: {orphan_cleanup_result.deleted} |
-                    Skipped: {orphan_cleanup_result.skipped} |
-                    Failed: {orphan_cleanup_result.failed}
+                    Candidates: {orphan_cleanup_result.candidates == null ? "-" : orphan_cleanup_result.candidates} |
+                    Deleted: {orphan_cleanup_result.deleted == null ? "-" : orphan_cleanup_result.deleted} |
+                    Skipped: {orphan_cleanup_result.skipped == null ? "-" : orphan_cleanup_result.skipped} |
+                    Failed: {orphan_cleanup_result.failed == null ? "-" : orphan_cleanup_result.failed}
                 </p>
                 <div if={orphan_cleanup_result.errors && orphan_cleanup_result.errors.length > 0}>
                     <h5>Errors</h5>
@@ -325,7 +339,8 @@
                             class="ui orange button {loading: orphan_cleanup_running}"
                             onclick={startSelectedOrphanCleanup}
                             disabled={
-                                orphan_jobs_loading ||
+                                orphan_cancel_pending ||
+                        orphan_jobs_loading ||
                                 orphan_jobs_error ||
                                 orphan_cleanup_running ||
                                 orphan_scan_running ||
@@ -341,7 +356,8 @@
                             class="ui red button {loading: orphan_cleanup_running}"
                             onclick={startAllOrphanCleanup}
                             disabled={
-                                orphan_jobs_loading ||
+                                orphan_cancel_pending ||
+                        orphan_jobs_loading ||
                                 orphan_jobs_error ||
                                 orphan_cleanup_running ||
                                 orphan_jobs_polling ||
@@ -394,6 +410,7 @@
         self.currentAnalyticsTab = "overview";
         self.currentStorageTab = "usage-history";
         /****** Orphan files scanner *****/
+        self.orphan_cancel_pending = false;
         self.orphan_allowed_prefixes = [];
         self.orphan_scan_prefix = null;
         self.orphan_scan_result_prefix = null;
@@ -721,8 +738,47 @@
         self.onOrphanGraceUnitChange = function(event) {
             self.orphan_grace_unit = event.target.value;
         };
+        self.canCancelOrphanJob = function() {
+            const status = self.orphan_scan_running ? self.orphan_scan_status : self.orphan_cleanup_status;
+            const taskId = self.orphan_scan_running ? self.orphan_scan_task_id : self.orphan_cleanup_task_id;
+            return !self.orphan_cancel_pending && !!taskId &&
+                (self.orphan_scan_running || self.orphan_cleanup_running) &&
+                ["PENDING", "STARTED", "PROGRESS"].indexOf(status) !== -1;
+        };
+        self.cancelOrphanJob = function(event) {
+            if (event) event.preventDefault();
+            if (!self.canCancelOrphanJob()) return;
+            const scan = self.orphan_scan_running;
+            const taskId = scan ? self.orphan_scan_task_id : self.orphan_cleanup_task_id;
+            if (!window.confirm(scan ? "Stop the current scan?" :
+                "Stop the current cleanup? Files already deleted will not be restored.")) return;
+            self.orphan_cancel_pending = true;
+            self.update();
+            CODALAB.api.cancel_orphan_files_job(taskId)
+                .done(function(data) {
+                    if (self.orphan_scan_destroyed) return;
+                    // Do not overwrite a terminal status received by polling.
+                    if (scan ? self.orphan_scan_running && self.orphan_scan_task_id === taskId :
+                        self.orphan_cleanup_running && self.orphan_cleanup_task_id === taskId) {
+                        if (data.status === "CANCELLING" || data.status === "CANCELLED") {
+                            if (scan) self.orphan_scan_status = "CANCELLING";
+                            else self.orphan_cleanup_status = "CANCELLING";
+                        }
+                    }
+                })
+                .fail(function(xhr) {
+                    if (self.orphan_scan_destroyed) return;
+                    toastr.warning((xhr.responseJSON && xhr.responseJSON.detail) ||
+                        "Could not confirm cancellation. Checking job status...");
+                })
+                .always(function() {
+                    if (self.orphan_scan_destroyed) return;
+                    self.orphan_cancel_pending = false;
+                    self.update();
+                });
+        };
         self.orphanActionsBlocked = function() {
-            return self.orphan_jobs_loading || self.orphan_jobs_polling ||
+            return self.orphan_cancel_pending || self.orphan_jobs_loading || self.orphan_jobs_polling ||
                 self.orphan_jobs_error || self.orphan_scan_importing ||
                 self.orphan_scan_running || self.orphan_cleanup_running;
         };
@@ -753,6 +809,7 @@
                 event.preventDefault();
             }
             if (
+                self.orphan_cancel_pending ||
                 self.orphan_jobs_loading ||
                 self.orphan_jobs_polling ||
                 self.orphan_jobs_error ||
@@ -798,6 +855,7 @@
             self.orphan_all_preview_selected = false;
             self.orphan_cleanup_result = null;
             self.orphan_cleanup_error = null;
+            self.orphan_cleanup_status = null;
             self.update();
             CODALAB.api.start_orphan_files_scan(gracePeriod, self.orphan_scan_prefix)
                 .done(function(data) {
@@ -838,12 +896,22 @@
                 .done(function(data) {
                     if (self.orphan_scan_destroyed) return;
                     self.orphan_scan_error = null;
-                    self.orphan_scan_status = data.status;
+                    if (self.orphan_scan_status !== "CANCELLING" ||
+                        ["PENDING", "STARTED", "PROGRESS"].indexOf(data.status) === -1) {
+                        self.orphan_scan_status = data.status;
+                    }
                     if (data.status === "SUCCESS") {
                         self.orphan_scan_running = false;
                         self.setOrphanScanResult(data);
                         self.clearOrphanScanTimer();
                         self.resetOrphanSelection();
+                        self.update();
+                        self.restoreOrphanJobs();
+                    } else if (data.status === "CANCELLED") {
+                        self.orphan_scan_running = false;
+                        self.clearOrphanScanTimer();
+                        self.resetOrphanSelection();
+                        self.orphan_scan_result = null;
                         self.update();
                         self.restoreOrphanJobs();
                     } else if (
@@ -895,7 +963,7 @@
             self.orphan_scan_poll_timer = setTimeout(function() {
                 self.orphan_scan_poll_timer = null;
                 self.pollOrphanScan();
-            }, 10000);
+            }, self.orphan_scan_status === "CANCELLING" ? 2000 : 10000);
         };
         self.orphanObjectId = function(bucket, key) {
             return JSON.stringify([bucket, key]);
@@ -1089,6 +1157,7 @@
             }
             if (
                 self.orphan_scan_destroyed ||
+                self.orphan_cancel_pending ||
                 self.orphan_jobs_loading ||
                 self.orphan_jobs_polling ||
                 self.orphan_jobs_error ||
@@ -1166,6 +1235,7 @@
         };
         self.startOrphanCleanup = function(mode, selectedObjects) {
             if (
+                self.orphan_cancel_pending ||
                 self.orphan_jobs_loading ||
                 self.orphan_jobs_polling ||
                 self.orphan_jobs_error ||
@@ -1256,7 +1326,10 @@
                 .done(function(data) {
                     if (self.orphan_scan_destroyed) return;
                     self.orphan_cleanup_error = null;
-                    self.orphan_cleanup_status = data.status;
+                    if (self.orphan_cleanup_status !== "CANCELLING" ||
+                        ["PENDING", "STARTED", "PROGRESS"].indexOf(data.status) === -1) {
+                        self.orphan_cleanup_status = data.status;
+                    }
                     if (data.status === "SUCCESS") {
                         self.orphan_cleanup_running = false;
                         self.orphan_cleanup_result = data.result;
@@ -1272,6 +1345,13 @@
                                 data.result.deleted + " orphaned files deleted."
                             );
                         }
+                        self.update();
+                        self.refreshOrphanScanResult();
+                    } else if (data.status === "CANCELLED") {
+                        self.orphan_cleanup_running = false;
+                        self.clearOrphanCleanupTimer();
+                        self.resetOrphanSelection();
+                        self.orphan_cleanup_result = data.result || null;
                         self.update();
                         self.refreshOrphanScanResult();
                     } else if (
@@ -1293,7 +1373,7 @@
                                 self.orphan_cleanup_poll_timer = null;
                                 self.pollOrphanCleanup();
                             },
-                            10000
+                            self.orphan_cleanup_status === "CANCELLING" ? 2000 : 10000
                         );
                     }
                 })
@@ -1325,7 +1405,7 @@
                             self.orphan_cleanup_poll_timer = null;
                             self.pollOrphanCleanup();
                         },
-                        10000
+                        self.orphan_cleanup_status === "CANCELLING" ? 2000 : 10000
                     );
                 });
         };
