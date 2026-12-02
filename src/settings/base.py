@@ -280,7 +280,7 @@ CELERY_BEAT_SCHEDULE = {
     },
     'sync_citing_papers': {
         'task': 'papers.tasks.sync_citing_papers',
-        'schedule': timedelta(days=1),  # Run every 24 hours
+        'schedule': timedelta(days=7),  # Run every week
     },
 }
 CELERY_TIMEZONE = 'UTC'
