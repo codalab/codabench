@@ -7,10 +7,11 @@ from .storage import get_allowed_prefixes
 from .cleanup import filter_candidates_by_prefix
 
 
-def save_scan_candidates(scan_job, orphaned_objects, batch_size=5000):
+def save_scan_candidates(scan_job, orphaned_objects, batch_size=5000, heartbeat=None):
     """
     Persist orphaned objects in PostgreSQL using batched inserts.
     """
+
     candidates = (
         OrphanFileCandidate(
             scan=scan_job,
@@ -24,6 +25,10 @@ def save_scan_candidates(scan_job, orphaned_objects, batch_size=5000):
     )
 
     while True:
+
+        if heartbeat is not None:
+            heartbeat()
+
         batch = list(islice(candidates, batch_size))
 
         if not batch:
@@ -33,6 +38,9 @@ def save_scan_candidates(scan_job, orphaned_objects, batch_size=5000):
             batch,
             batch_size=batch_size,
         )
+
+    if heartbeat is not None:
+        heartbeat()
 
 
 def get_current_scan_result(scan_job):

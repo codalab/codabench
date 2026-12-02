@@ -23,6 +23,7 @@ from analytics.orphan_files.storage import get_allowed_prefixes
 
 import os
 import datetime
+from django.utils import timezone
 import pytz
 import logging
 logger = logging.getLogger(__name__)
@@ -299,6 +300,7 @@ ACTIVE_ORPHAN_JOB_STATUSES = (
     OrphanFilesJob.Status.PENDING,
     OrphanFilesJob.Status.STARTED,
     OrphanFilesJob.Status.PROGRESS,
+    OrphanFilesJob.Status.CANCELLING,
 )
 
 ELIGIBLE_CANDIDATE_STATUSES = (
@@ -332,6 +334,12 @@ def serialize_orphan_job(job, include_result=True):
         "created_at": job.created_at,
         "started_at": job.started_at,
         "completed_at": job.completed_at,
+        "cancel_requested_at": job.cancel_requested_at,
+        "can_cancel": job.status in (
+            OrphanFilesJob.Status.PENDING,
+            OrphanFilesJob.Status.STARTED,
+            OrphanFilesJob.Status.PROGRESS,
+        ),
         "heartbeat_at": job.heartbeat_at,
         "error": job.error,
         "source_scan_task_id": (
@@ -781,4 +789,115 @@ def orphan_files_cleanup_status(request, task_id):
     return Response(
         serialize_orphan_job(job),
         status=status.HTTP_200_OK,
+    )
+
+
+@api_view(["POST"])
+def cancel_orphan_files_job(request, task_id):
+    """
+    Request cooperative cancellation of an orphan files job.
+
+    Pending jobs are cancelled immediately.
+    Running jobs remain active until the worker confirms
+    cancellation.
+    """
+
+    if not request.user.is_superuser:
+        raise PermissionDenied(detail="Admin only")
+
+    with transaction.atomic():
+
+        job = get_object_or_404(
+            OrphanFilesJob.objects.select_for_update(),
+            task_id=task_id,
+        )
+
+        # Idempotent cancellation requests.
+        if job.status == OrphanFilesJob.Status.CANCELLED:
+
+            return Response(
+                serialize_orphan_job(job),
+                status=status.HTTP_200_OK,
+            )
+
+        if job.status == OrphanFilesJob.Status.CANCELLING:
+
+            return Response(
+                serialize_orphan_job(job),
+                status=status.HTTP_202_ACCEPTED,
+            )
+
+        if job.status not in ACTIVE_ORPHAN_JOB_STATUSES:
+
+            return Response(
+                {
+                    "detail": (
+                        "This orphan files job "
+                        "is already completed."
+                    ),
+                    "job": serialize_orphan_job(
+                        job,
+                        include_result=False,
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        now = timezone.now()
+
+        job.cancel_requested_at = now
+
+        if job.status == OrphanFilesJob.Status.PENDING:
+
+            # The worker has not claimed the job.
+            # Its atomic PENDING claim will now fail.
+            job.status = OrphanFilesJob.Status.CANCELLED
+            job.completed_at = now
+            job.error = ""
+
+            job.result = {
+                "cancelled": True,
+                "prefix": job.prefix,
+                "grace_period_days": job.grace_period_days,
+            }
+
+            if job.job_type == OrphanFilesJob.JobType.CLEANUP:
+
+                job.result.update({
+                    "processed": 0,
+                    "deleted": 0,
+                    "skipped": 0,
+                    "failed": 0,
+                    "errors": [],
+                })
+
+            job.save(
+                update_fields=[
+                    "status",
+                    "cancel_requested_at",
+                    "completed_at",
+                    "result",
+                    "error",
+                ],
+            )
+
+            response_status = status.HTTP_200_OK
+
+        else:
+
+            # The worker is responsible for stopping safely.
+            job.status = OrphanFilesJob.Status.CANCELLING
+
+            job.save(
+                update_fields=[
+                    "status",
+                    "cancel_requested_at",
+                ],
+            )
+
+            response_status = status.HTTP_202_ACCEPTED
+
+    return Response(
+        serialize_orphan_job(job),
+        status=response_status,
     )

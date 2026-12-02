@@ -3,6 +3,7 @@ import json
 from analytics.orphan_files.scanner import scan_orphan_files
 from analytics.orphan_files.reports import build_report
 from analytics.orphan_files.cleanup import cleanup_orphan_files
+from analytics.orphan_files.cancellation import OrphanJobCancellation, OrphanJobCancelled
 
 from celery_config import app
 from datetime import datetime, timezone, timedelta
@@ -594,15 +595,78 @@ def update_home_page_counters():
     )
 
 
+def mark_orphan_job_running(job):
+
+    updated = OrphanFilesJob.objects.filter(
+        pk=job.pk,
+        status=OrphanFilesJob.Status.STARTED,
+    ).update(
+        status=OrphanFilesJob.Status.PROGRESS,
+        heartbeat_at=django_timezone.now(),
+    )
+
+    if not updated:
+
+        job.refresh_from_db()
+
+        if job.status in (
+            OrphanFilesJob.Status.CANCELLING,
+            OrphanFilesJob.Status.CANCELLED,
+        ):
+            raise OrphanJobCancelled(
+                "Job cancellation requested"
+            )
+
+        raise RuntimeError(
+            f"Unexpected orphan job status: {job.status}"
+        )
+
+
+def mark_orphan_job_cancelled(job, result=None):
+
+    now = django_timezone.now()
+
+    OrphanFilesJob.objects.filter(
+        pk=job.pk,
+        status=OrphanFilesJob.Status.CANCELLING,
+    ).update(
+        status=OrphanFilesJob.Status.CANCELLED,
+        result=result,
+        completed_at=now,
+        heartbeat_at=now,
+        error="",
+    )
+
+    return result
+
+
+def mark_orphan_job_failed(job, exc):
+
+    now = django_timezone.now()
+
+    OrphanFilesJob.objects.filter(
+        pk=job.pk,
+        status__in=[
+            OrphanFilesJob.Status.STARTED,
+            OrphanFilesJob.Status.PROGRESS,
+            OrphanFilesJob.Status.CANCELLING,
+        ],
+    ).update(
+        status=OrphanFilesJob.Status.FAILURE,
+        error=str(exc),
+        completed_at=now,
+        heartbeat_at=now,
+    )
+
+
 @app.task(bind=True, queue="site-worker", soft_time_limit=7 * 24 * 60 * 60, time_limit=7 * 24 * 60 * 60 + 300)
 def scan_orphan_files_task(self):
     """
-    Scan managed S3 objects and persist orphan candidates
-    and scan results in PostgreSQL.
+    Scan managed S3 objects and persist orphan candidates.
 
-    PostgreSQL is the source of truth for job status,
-    scan results and orphan file candidates.
+    Supports cooperative cancellation.
     """
+
     job = OrphanFilesJob.objects.get(
         task_id=self.request.id,
         job_type=OrphanFilesJob.JobType.SCAN,
@@ -610,7 +674,6 @@ def scan_orphan_files_task(self):
 
     now = django_timezone.now()
 
-    # Atomically claim the job to prevent duplicate execution.
     claimed = OrphanFilesJob.objects.filter(
         pk=job.pk,
         status=OrphanFilesJob.Status.PENDING,
@@ -622,63 +685,37 @@ def scan_orphan_files_task(self):
     )
 
     if not claimed:
+
         job.refresh_from_db()
+
         return job.result
 
+    cancellation = OrphanJobCancellation(
+        job_id=job.pk,
+    )
+
     try:
+
         grace_period_days = job.grace_period_days
 
-        # Mark the job as running.
-        now = django_timezone.now()
+        mark_orphan_job_running(job)
 
-        OrphanFilesJob.objects.filter(
-            pk=job.pk,
-        ).update(
-            status=OrphanFilesJob.Status.PROGRESS,
-            heartbeat_at=now,
-        )
+        cancellation.check(force=True)
 
         self.update_state(
             state="PROGRESS",
             meta={
-                "message": "Scanning MinIO objects...",
+                "message": "Scanning storage objects...",
             },
         )
 
-        # Update the persistent heartbeat every 30 seconds
-        # while the scanner is processing storage objects.
-        last_heartbeat = now
-
-        def heartbeat():
-            nonlocal last_heartbeat
-
-            now = django_timezone.now()
-
-            if (
-                now - last_heartbeat
-            ).total_seconds() >= 30:
-
-                OrphanFilesJob.objects.filter(
-                    pk=job.pk,
-                ).update(
-                    heartbeat_at=now,
-                )
-
-                last_heartbeat = now
-
-        # Scan managed storage objects.
         scan_result = scan_orphan_files(
             grace_period_days=grace_period_days,
-            heartbeat=heartbeat,
+            heartbeat=cancellation.check,
             prefix=job.prefix,
         )
 
-        # Update heartbeat after the storage scan.
-        OrphanFilesJob.objects.filter(
-            pk=job.pk,
-        ).update(
-            heartbeat_at=django_timezone.now(),
-        )
+        cancellation.check(force=True)
 
         self.update_state(
             state="PROGRESS",
@@ -687,14 +724,13 @@ def scan_orphan_files_task(self):
             },
         )
 
-        # Build the scan report.
         report = build_report(
             scan_result,
             grace_period_days,
         )
 
-        # Keep only summary and limited previews in the job.
-        # All orphan candidates are stored separately.
+        cancellation.check(force=True)
+
         result = {
             "summary": report["summary"],
             "prefix": job.prefix,
@@ -708,12 +744,6 @@ def scan_orphan_files_task(self):
             "preview_limit": 100,
         }
 
-        OrphanFilesJob.objects.filter(
-            pk=job.pk,
-        ).update(
-            heartbeat_at=django_timezone.now(),
-        )
-
         self.update_state(
             state="PROGRESS",
             meta={
@@ -721,18 +751,26 @@ def scan_orphan_files_task(self):
             },
         )
 
+        cancellation.check(force=True)
+
         # Persist candidates and final scan result atomically.
         with transaction.atomic():
 
             save_scan_candidates(
                 scan_job=job,
                 orphaned_objects=scan_result.orphaned,
+                heartbeat=lambda: cancellation.check(
+                    force=True
+                ),
             )
+
+            cancellation.check(force=True)
 
             now = django_timezone.now()
 
-            OrphanFilesJob.objects.filter(
+            updated = OrphanFilesJob.objects.filter(
                 pk=job.pk,
+                status=OrphanFilesJob.Status.PROGRESS,
             ).update(
                 status=OrphanFilesJob.Status.SUCCESS,
                 result=result,
@@ -741,33 +779,45 @@ def scan_orphan_files_task(self):
                 error="",
             )
 
+            if not updated:
+
+                # Roll back all candidate insertions if
+                # cancellation won the final status race.
+                cancellation.check(force=True)
+
+                raise RuntimeError(
+                    "Could not finalize orphan files scan"
+                )
+
         return result
+
+    except OrphanJobCancelled:
+
+        return mark_orphan_job_cancelled(
+            job,
+            result={
+                "cancelled": True,
+                "prefix": job.prefix,
+                "grace_period_days": job.grace_period_days,
+            },
+        )
 
     except Exception as exc:
 
-        now = django_timezone.now()
-
-        OrphanFilesJob.objects.filter(
-            pk=job.pk,
-        ).update(
-            status=OrphanFilesJob.Status.FAILURE,
-            error=str(exc),
-            completed_at=now,
-            heartbeat_at=now,
-        )
+        mark_orphan_job_failed(job, exc)
 
         raise
 
 
 @app.task(bind=True, queue="site-worker", soft_time_limit=7 * 24 * 60 * 60)
-def cleanup_orphan_files_task(
-    self,
-    mode="all",
-    selected_objects=None,
-):
+def cleanup_orphan_files_task(self, mode="all", selected_objects=None):
     """
     Process persisted orphan files candidates.
+
+    Supports cooperative cancellation while preserving
+    already processed candidate outcomes.
     """
+
     job = OrphanFilesJob.objects.select_related(
         "source_scan",
     ).get(
@@ -788,18 +838,17 @@ def cleanup_orphan_files_task(
     )
 
     if not claimed:
+
+        job.refresh_from_db()
+
         return job.result
 
     try:
+
         if job.source_scan is None:
             raise ValueError("Missing source scan")
 
-        OrphanFilesJob.objects.filter(
-            pk=job.pk,
-        ).update(
-            status=OrphanFilesJob.Status.PROGRESS,
-            heartbeat_at=django_timezone.now(),
-        )
+        mark_orphan_job_running(job)
 
         self.update_state(
             state="PROGRESS",
@@ -824,29 +873,75 @@ def cleanup_orphan_files_task(
             "completed_at": now.isoformat(),
         }
 
-        OrphanFilesJob.objects.filter(
-            pk=job.pk,
-        ).update(
-            status=OrphanFilesJob.Status.SUCCESS,
-            result=result,
-            completed_at=now,
-            heartbeat_at=now,
-            error="",
-        )
+        # Serialize cancellation and finalization.
+        with transaction.atomic():
+
+            current_job = (
+                OrphanFilesJob.objects
+                .select_for_update()
+                .get(pk=job.pk)
+            )
+
+            cancelled = (
+                result.get("cancelled", False)
+                or current_job.status
+                == OrphanFilesJob.Status.CANCELLING
+            )
+
+            if current_job.status not in (
+                OrphanFilesJob.Status.PROGRESS,
+                OrphanFilesJob.Status.CANCELLING,
+            ):
+                raise RuntimeError(
+                    "Unexpected cleanup finalization status: "
+                    f"{current_job.status}"
+                )
+
+            result["cancelled"] = cancelled
+
+            current_job.status = (
+                OrphanFilesJob.Status.CANCELLED
+                if cancelled
+                else OrphanFilesJob.Status.SUCCESS
+            )
+
+            current_job.result = result
+            current_job.completed_at = now
+            current_job.heartbeat_at = now
+            current_job.error = ""
+
+            current_job.save(
+                update_fields=[
+                    "status",
+                    "result",
+                    "completed_at",
+                    "heartbeat_at",
+                    "error",
+                ],
+            )
 
         return result
 
+    except OrphanJobCancelled:
+
+        # Cancellation before candidate processing starts.
+        return mark_orphan_job_cancelled(
+            job,
+            result={
+                "mode": mode,
+                "prefix": job.prefix,
+                "grace_period_days": job.grace_period_days,
+                "cancelled": True,
+                "processed": 0,
+                "deleted": 0,
+                "skipped": 0,
+                "failed": 0,
+                "errors": [],
+            },
+        )
+
     except Exception as exc:
 
-        now = django_timezone.now()
-
-        OrphanFilesJob.objects.filter(
-            pk=job.pk,
-        ).update(
-            status=OrphanFilesJob.Status.FAILURE,
-            error=str(exc),
-            completed_at=now,
-            heartbeat_at=now,
-        )
+        mark_orphan_job_failed(job, exc)
 
         raise
