@@ -6,7 +6,7 @@
     <!-- Set by /tasks/?competition=<id>, e.g. from the competition editor -->
     <div class="ui large blue label" if="{ competition_filter }">
         Competition #{ competition_filter }<span if="{ competition_filter_title }">: { competition_filter_title }</span>
-        <i class="delete icon" onclick="{ clear_competition_filter }" data-tooltip="Show all tasks" data-inverted=""></i>
+        <i class="delete icon" onclick="{ clear_competition_filter }"></i>
     </div>
     <div class="ui checkbox" onclick="{ filter.bind(this, undefined) }">
         <label>Show Public Tasks</label>
