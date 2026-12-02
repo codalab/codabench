@@ -101,6 +101,7 @@
         self.remove_collaborator = (index, name) => {
             if (confirm(`Remove ${name} as a collaborator`)) {
                 self.collabs.splice(index,1)
+                CODALAB.events.trigger('competition_data_update', {collaborators: self.collabs})
                 self.update()
             }
         }
@@ -118,6 +119,7 @@
                     self.errors = "You cannot add the benchmark creator as a collaborator"
                 } else if (_.filter(self.collabs, collab => collab.id === self.new_collab.id).length === 0) {
                     self.collabs.push(self.new_collab)
+                    CODALAB.events.trigger('competition_data_update', {collaborators: self.collabs})
                     self.new_collab = {}
                     self.close_modal()
                 } else {

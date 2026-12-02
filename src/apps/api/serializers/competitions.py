@@ -329,6 +329,11 @@ class CompetitionSerializer(DefaultUserCreateMixin, WritableNestedModelSerialize
 
         instance = super().create(validated_data)
 
+        # Same as in update(): collaborators need a CompetitionParticipant entry
+        # ('_ensure_organizer_participants_accepted' then approves them)
+        for collaborator in instance.collaborators.all():
+            CompetitionParticipant.objects.get_or_create(user=collaborator, competition=instance)
+
         # Ensure a forum is created for this competition
         Forum.objects.create(competition=instance)
 
