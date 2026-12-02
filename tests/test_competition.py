@@ -21,7 +21,7 @@ def browser_context_args(browser_context_args):
 def test_competition_upload(page: Page):
     page.goto("/")
     page.get_by_role("link", name=" Benchmarks/Competitions").click()
-    page.get_by_role("link", name=" Upload").click()
+    page.get_by_role("link", name="Upload", exact=True).click()
     with page.expect_file_chooser() as fc_info:
         page.get_by_role("button", name="").click()
     file_chooser = fc_info.value
@@ -31,7 +31,7 @@ def test_competition_upload(page: Page):
 
 def task_creation(page):
     page.goto("/")
-    page.get_by_text("codabench Admin management").click()
+    page.locator("#user_dropdown").click()
     page.get_by_role("link", name=" Resources").click()
     page.get_by_text("Datasets and programs").first.click()
     page.get_by_role("button", name=" Add Dataset/Program").click()
@@ -56,7 +56,7 @@ def task_creation(page):
     )
     page.get_by_role("textbox", name="Description").click()
     page.get_by_role("textbox", name="Description").fill("Test Descirption Task")
-    page.get_by_text("Datasets and programs").nth(3).click()
+    page.get_by_text("Datasets and programs").nth(2).click()
     page.locator("#scoring_program").click()
     page.locator("#scoring_program").fill("test")
     page.locator("a").filter(
@@ -69,9 +69,9 @@ def test_manual_competition_creation(page: Page):
     task_creation(page)
     page.goto("/")
     page.get_by_role("link", name=" Benchmarks/Competitions").click()
-    page.get_by_role("link", name=" Create").click()
-    page.get_by_role("textbox").nth(1).click()
-    page.get_by_role("textbox").nth(1).fill("Test Title")
+    page.get_by_role("link", name="Create", exact=True).click()
+    page.locator("competition-details input[type=text]").first.click()
+    page.locator("competition-details input[type=text]").first.fill("Test Title")
     with page.expect_file_chooser() as fc_info:
         page.get_by_role("button", name="").click()
     file_chooser = fc_info.value
@@ -100,7 +100,7 @@ def test_manual_competition_creation(page: Page):
     page.locator('input[selenium="auto-approve"]').locator("..").click()
     page.locator("a").filter(has_text="Pages").click()
     page.get_by_role("button", name=" Add page").click()
-    page.get_by_role("textbox").nth(1).fill("Test Title")
+    page.locator('input[selenium="title"]').fill("Test Title")
     page.locator(
         "div:nth-child(2) > .EasyMDEContainer > .CodeMirror > .CodeMirror-scroll"
     ).click()
@@ -129,7 +129,6 @@ def test_manual_competition_creation(page: Page):
     tasks_dropdown.locator(".visible.menu .item").filter(
         has_text=f"{titleNum}Playwright Task"
     ).click()
-    page.locator(".title > .dropdown").click()
     page.locator('input[name="execution_time_limit"]').click()
     page.locator('input[name="execution_time_limit"]').fill("100")
     page.locator('input[name="max_submissions_per_day"]').click()

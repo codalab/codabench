@@ -34,8 +34,14 @@ CODALAB.api = {
     get_competitions: function (query) {
         return CODALAB.api.request('GET', URLS.API + "competitions/", query)
     },
-    get_public_competitions: function (query) {
-        return CODALAB.api.request('GET', URLS.API + "competitions/public/", query)
+    get_dashboard: function (query) {
+        return CODALAB.api.request('GET', URLS.API + "dashboard/", query)
+    },
+    get_tags: function () {
+        return CODALAB.api.request('GET', URLS.API + "tags/")
+    },
+    get_auto_tags: function (data) {
+        return CODALAB.api.request('POST', URLS.API + "competitions/auto_tags/", data)
     },
     create_competition: function (data) {
         return CODALAB.api.request('POST', URLS.API + "competitions/", data)
@@ -55,8 +61,9 @@ CODALAB.api = {
     re_run_phase_submissions: function (phase_pk) {
         return CODALAB.api.request('GET', `${URLS.API}phases/${phase_pk}/rerun_submissions/`)
     },
-    manual_migration: function (phase_pk) {
-        return CODALAB.api.request('POST', `${URLS.API}phases/${phase_pk}/manually_migrate/`)
+    manual_migration: function (phase_pk, destination_phase_pk) {
+        var data = destination_phase_pk ? {destination_phase: destination_phase_pk} : {}
+        return CODALAB.api.request('POST', `${URLS.API}phases/${phase_pk}/manually_migrate/`, data)
     },
     submit_competition_registration: function (pk, secret_key) {
         // Create an object to hold the data to be sent in the POST request
@@ -65,9 +72,6 @@ CODALAB.api = {
     },
     email_all_participants: (pk, message) => {
         return CODALAB.api.request('POST', `${URLS.API}competitions/${pk}/email_all_participants/`, {message: message})
-    },
-    get_front_page_competitions: function (data) {
-        return CODALAB.api.request('GET', `${URLS.API}competitions/front_page/`, data)
     },
     get_competition_files: pk => {
         return CODALAB.api.request('GET', `${URLS.API}competitions/${pk}/get_files/`)
@@ -114,6 +118,12 @@ CODALAB.api = {
     re_run_many_submissions: function (data) {
         return CODALAB.api.request('POST', `${URLS.API}submissions/re_run_many_submissions/`, data)
     },
+    resubmit_submission: function (id) {
+        return CODALAB.api.request('POST', `${URLS.API}submissions/${id}/resubmit_submission/`)
+    },
+    resubmit_many_submissions: function (data) {
+        return CODALAB.api.request('POST', `${URLS.API}submissions/resubmit_many_submissions/`, data)
+    },
     get_submission_csv_URL: function (filters) {
         filters.format = "csv"
         return `${URLS.API}submissions/?${$.param(filters)}`
@@ -140,6 +150,21 @@ CODALAB.api = {
     get_user_participant_groups: function (competition_id) {
         return CODALAB.api.request('GET', `/competitions/${competition_id}/user_groups/`)
     },
+    migrate_submission: function (submission_id, destination_phase_id) {
+        return $.ajax({
+            url: `/api/submissions/${submission_id}/migrate_to_phase/`,
+            method: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ destination_phase_id: destination_phase_id }),
+        })
+    },
+    migrate_many_submissions: function (pks, destination_phase_id) {
+        return CODALAB.api.request('POST', `${URLS.API}submissions/migrate_many_submissions/`, {
+            pks: pks,
+            destination_phase_id: destination_phase_id
+        })
+    },
+
     /*---------------------------------------------------------------------
          Leaderboards
     ---------------------------------------------------------------------*/
@@ -400,8 +425,8 @@ CODALAB.api = {
     delete_unused_starting_kits: () => {
         return CODALAB.api.request('DELETE', `${URLS.API}delete_unused_starting_kits/`)
     },
-    delete_unused_competition_bundles: () => {
-        return CODALAB.api.request('DELETE', `${URLS.API}delete_unused_competition_bundles/`)
+    delete_unused_competition_bundles_and_dumps: () => {
+        return CODALAB.api.request('DELETE', `${URLS.API}delete_unused_competition_bundles_and_dumps/`)
     },
     /*---------------------------------------------------------------------
          User Account

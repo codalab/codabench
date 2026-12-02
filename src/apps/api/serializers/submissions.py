@@ -40,6 +40,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
             'filename',
             'description',
             'created_when',
+            'started_when',
             'is_public',
             'is_specific_task_re_run',
             'status',
@@ -65,6 +66,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
             'pk',
             'phase',
             'scores',
+            'started_when',
             'is_specific_task_re_run',
             'leaderboard',
             'on_leaderboard',
@@ -77,8 +79,19 @@ class SubmissionSerializer(serializers.ModelSerializer):
         return "Deleted File"
 
     def get_scores(self, instance):
-        scores = [score for score in instance.scores.all() if not score.column.hidden]
+        # Hidden columns are private to the competition admins
+        scores = instance.scores.all()
+        if not self.shows_hidden_scores(instance.phase.competition):
+            scores = [score for score in scores if not score.column.hidden]
         return SubmissionScoreSerializer(scores, many=True, context=self.context).data
+
+    def shows_hidden_scores(self, competition):
+        # Cached per competition: a list view serializes many submissions of the same one
+        cache = self.__dict__.setdefault('_shows_hidden_scores', {})
+        if competition.id not in cache:
+            request = self.context.get('request')
+            cache[competition.id] = request is not None and competition.user_has_admin_permission(request.user)
+        return cache[competition.id]
 
     def get_auto_run(self, instance):
         # returns this submission's competition auto_run_submissions Flag
@@ -94,16 +107,12 @@ class SubmissionSerializer(serializers.ModelSerializer):
 
         competition = instance.phase.competition
 
-        groups = competition.participant_groups.filter(
-            queue_id=instance.queue_id
-        )
+        for group in competition.participant_groups.all():
+            if group.queue_id != instance.queue_id:
+                continue
 
-        group = groups.filter(
-            user__username=instance.owner.username
-        ).first()
-
-        if group:
-            return _group_display_name(group.name, competition.pk)
+            if any(user.pk == instance.owner_id for user in group.user_set.all()):
+                return _group_display_name(group.name, competition.pk)
 
         return None
 
@@ -157,13 +166,14 @@ class SubmissionCreationSerializer(DefaultUserCreateMixin, serializers.ModelSeri
         selected_groups = validated_data.pop('selected_groups', None)
         sub = super().create(validated_data)
 
-        # Save the group(s) selected by the user, usefull for when Auto-Run Submission is unchecked
-        if selected_groups is not None:
-            sub.selected_groups.set(selected_groups)
-
+        # Save the group(s) selected by the user, useful for when Auto-Run Submission is unchecked
         if sub.phase.competition.auto_run_submissions:
             group_ids = [g.id for g in selected_groups] if selected_groups is not None else None
             sub.start(tasks=tasks, group_ids=group_ids)
+        else:
+            # Use the groups received in the request, not the DB (not visible yet here)
+            group_ids = [g.id for g in selected_groups] if selected_groups is not None else None
+            sub.start(tasks=None, group_ids=group_ids, create_only=True)
 
         return sub
 

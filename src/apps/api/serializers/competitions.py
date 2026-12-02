@@ -9,7 +9,7 @@ from api.serializers.leaderboards import LeaderboardSerializer, ColumnSerializer
 from api.serializers.profiles import CollaboratorSerializer
 from api.serializers.submissions import SubmissionScoreSerializer
 from api.serializers.tasks import PhaseTaskInstanceSerializer
-from competitions.models import Competition, Phase, Page, CompetitionCreationTaskStatus, CompetitionParticipant, CompetitionWhiteListEmail
+from competitions.models import Tag, Competition, Phase, Page, CompetitionCreationTaskStatus, CompetitionParticipant, CompetitionWhiteListEmail
 from forums.models import Forum
 from leaderboards.models import Leaderboard
 from profiles.models import User
@@ -18,6 +18,14 @@ from tasks.models import Task
 from api.serializers.queues import QueueSerializer, QueuePublicSerializer
 from datetime import datetime
 from django.utils.timezone import now
+
+
+class TagSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source='category.name', read_only=True)
+
+    class Meta:
+        model = Tag
+        fields = ('id', 'name', 'category', 'category_name')
 
 
 class PhaseSerializer(WritableNestedModelSerializer):
@@ -41,6 +49,7 @@ class PhaseSerializer(WritableNestedModelSerializer):
             'has_max_submissions',
             'max_submissions_per_day',
             'max_submissions_per_person',
+            'max_submissions_scope',
             'auto_migrate_to_this_phase',
             'hide_output',
             'hide_prediction_output',
@@ -49,6 +58,8 @@ class PhaseSerializer(WritableNestedModelSerializer):
             'public_data',
             'starting_kit',
             'is_final_phase',
+            'is_parallel',
+            'is_locked_phase',
         )
 
     def get_is_final_phase(self, obj):
@@ -124,6 +135,7 @@ class PhaseDetailSerializer(serializers.ModelSerializer):
             'has_max_submissions',
             'max_submissions_per_day',
             'max_submissions_per_person',
+            'max_submissions_scope',
             'auto_migrate_to_this_phase',
             'hide_output',
             'hide_prediction_output',
@@ -133,8 +145,9 @@ class PhaseDetailSerializer(serializers.ModelSerializer):
             'starting_kit',
             'is_final_phase',
             'used_submissions_per_day',
-            'used_submissions_per_person'
-
+            'used_submissions_per_person',
+            'is_parallel',
+            'is_locked_phase',
         )
 
     def get_status(self, obj):
@@ -180,6 +193,9 @@ class PhaseDetailSerializer(serializers.ModelSerializer):
             # Get user from the request
             user = self.context['request'].user
             if user.is_authenticated:
+                if obj.max_submissions_scope == Phase.ORGANIZATION_SCOPE:
+                    # Show the usage of the user's team closest to its limit
+                    return max(qs.filter(created_when__date=now().date()).count() for _, qs in obj.get_quota_submission_querysets(user))
                 # Get all submissions which are not failed and belongs to this user for this phase
                 qs = obj.submissions.filter(owner=user, parent__isnull=True).exclude(status='Failed')
                 # Count submissions made today
@@ -194,6 +210,9 @@ class PhaseDetailSerializer(serializers.ModelSerializer):
             # Get user from the request
             user = self.context['request'].user
             if user.is_authenticated:
+                if obj.max_submissions_scope == Phase.ORGANIZATION_SCOPE:
+                    # Show the usage of the user's team closest to its limit
+                    return max(qs.count() for _, qs in obj.get_quota_submission_querysets(user))
                 # Get all submissions which are not failed and belongs to this user for this phase
                 qs = obj.submissions.filter(owner=user, parent__isnull=True).exclude(status='Failed')
                 # Count all submissions
@@ -233,6 +252,7 @@ class CompetitionSerializer(DefaultUserCreateMixin, WritableNestedModelSerialize
     phases = PhaseSerializer(many=True)
     collaborators = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True, required=False)
     queue = QueueSerializer(required=False, allow_null=True)
+    tags = serializers.PrimaryKeyRelatedField(queryset=Tag.objects.all(), many=True, required=False)
     # We're using a Base64 image field here so we can send JSON for create/update of this object, if we wanted
     # include the logo as a _file_ then we would need to use FormData _not_ JSON.
     logo = NamedBase64ImageField(required=True, allow_null=True)
@@ -272,7 +292,8 @@ class CompetitionSerializer(DefaultUserCreateMixin, WritableNestedModelSerialize
             'report',
             'whitelist_emails',
             'forum_enabled',
-            'enable_human_in_the_loop'
+            'enable_human_in_the_loop',
+            'tags'
         )
 
     def validate_phases(self, phases):
@@ -377,6 +398,7 @@ class CompetitionDetailSerializer(serializers.ModelSerializer):
     submissions_count = serializers.IntegerField(read_only=True)
     queue = QueuePublicSerializer(read_only=True)
     whitelist_emails = serializers.SerializerMethodField()
+    tags = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
 
     class Meta:
         model = Competition
@@ -412,6 +434,7 @@ class CompetitionDetailSerializer(serializers.ModelSerializer):
             'make_programs_available',
             'make_input_data_available',
             'registration_auto_approve',
+            'tags',
         )
         # Fields only visible to competition admins (creator, collaborators, staff/superusers)
         admin_fields = (
@@ -465,6 +488,7 @@ class CompetitionSerializerSimple(serializers.ModelSerializer):
     owner_display_name = serializers.SerializerMethodField()
     participants_count = serializers.IntegerField(read_only=True)
     first_phase_start = serializers.DateTimeField(read_only=True)
+    tags = serializers.SerializerMethodField()
 
     class Meta:
         model = Competition
@@ -481,6 +505,7 @@ class CompetitionSerializerSimple(serializers.ModelSerializer):
             'logo_icon',
             'description',
             'competition_type',
+            'tags',
             'reward',
             'contact_email',
             'report',
@@ -491,6 +516,20 @@ class CompetitionSerializerSimple(serializers.ModelSerializer):
     def get_created_by(self, obj):
         # Get the user's display name if not None, otherwise return username
         return obj.created_by.display_name if obj.created_by.display_name else obj.created_by.username
+
+    def get_tags(self, obj):
+        if not hasattr(obj, 'prefetched_tags_cached'):
+            obj.prefetched_tags_cached = [
+                {
+                    'id': tag.id,
+                    'name': tag.name,
+                    'category': tag.category.name,
+                    'category_id': tag.category_id,
+                    'color': int(((tag.category_id + 45) * 137.5) % 360),
+                }
+                for tag in obj.tags.all()
+            ]
+        return obj.prefetched_tags_cached
 
     def get_owner_display_name(self, obj):
         # Get the user's display name if not None, otherwise return username
@@ -515,6 +554,8 @@ class CompetitionParticipantSerializer(serializers.ModelSerializer):
     username = serializers.CharField(source='user.username')
     email = serializers.CharField(source='user.email')
     is_deleted = serializers.BooleanField(source='user.is_deleted')
+    organizations = serializers.SerializerMethodField()
+    routing_groups = serializers.SerializerMethodField()
 
     class Meta:
         model = CompetitionParticipant
@@ -524,12 +565,19 @@ class CompetitionParticipantSerializer(serializers.ModelSerializer):
             'email',
             'status',
             'is_deleted',
+            'organizations',
+            'routing_groups',
         )
 
+    def get_organizations(self, obj):
+        # Filled by a Prefetch in CompetitionParticipantViewSet (excludes pending invitations)
+        return [m.organization.name for m in getattr(obj.user, 'active_memberships', [])]
 
-class FrontPageCompetitionsSerializer(serializers.Serializer):
-    popular_comps = CompetitionSerializerSimple(many=True)
-    recent_comps = CompetitionSerializerSimple(many=True)
+    def get_routing_groups(self, obj):
+        # Filled by a Prefetch in CompetitionParticipantViewSet (only this competition's groups)
+        prefix = f"comp{obj.competition_id}__"
+        return [g.name[len(prefix):] if g.name.startswith(prefix) else g.name
+                for g in getattr(obj.user, 'competition_routing_groups', [])]
 
 
 class PhaseResultsSubmissionSerializer(serializers.Serializer):
@@ -549,3 +597,42 @@ class PhaseResultsSerializer(serializers.Serializer):
     id = serializers.IntegerField()
     tasks = PhaseResultsTaskSerializer(many=True, read_only=True)
     submissions = PhaseResultsSubmissionSerializer(many=True)
+
+
+class DashboardCompetitionSerializer(serializers.ModelSerializer):
+    created_by = serializers.SerializerMethodField()
+    tags = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Competition
+        fields = (
+            'id',
+            'title',
+            'created_by',
+            'created_when',
+            'published',
+            'participants_count',
+            'submissions_count',
+            'competition_type',
+            'reward',
+            'tags',
+        )
+
+    def get_created_by(self, obj):
+        if not obj.created_by:
+            return "Unknown"
+        # Get the user's display name if not None, otherwise return username
+        return obj.created_by.display_name if obj.created_by.display_name else obj.created_by.username
+
+    def get_tags(self, obj):
+        if not hasattr(obj, 'prefetched_tags_cached'):
+            obj.prefetched_tags_cached = [
+                {
+                    'id': tag.id,
+                    'name': tag.name,
+                    'category': tag.category.name if tag.category else 'Other',
+                    'category_id': tag.category_id,
+                }
+                for tag in obj.tags.all()
+            ]
+        return obj.prefetched_tags_cached

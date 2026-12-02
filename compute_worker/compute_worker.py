@@ -27,6 +27,12 @@ from urllib.request import urlretrieve
 from zipfile import ZipFile, BadZipFile
 from urllib3 import Retry
 
+from submission_update import (
+    patch_submission,
+    request_with_retry,
+    should_retry_submission_status,
+)
+
 from rich.pretty import pprint
 from rich.progress import Progress
 from kombu import Queue, Exchange
@@ -190,7 +196,7 @@ client = docker.APIClient(
 
 
 # -----------------------------------------------
-# Show Progress bar on downloading images
+# Show Progress bar when downloading images
 # -----------------------------------------------
 tasks = {}
 
@@ -296,6 +302,13 @@ class ExecutionTimeLimitExceeded(Exception):
     pass
 
 
+def mask_secret(data):
+    """Return a copy of a request payload that is safe to log."""
+    if isinstance(data, dict) and "secret" in data:
+        return {**data, "secret": "********"}
+    return data
+
+
 # -----------------------------------------------
 # Local setups where public S3 URLs are not directly reachable from workers
 # -----------------------------------------------
@@ -357,11 +370,19 @@ def run_wrapper(run_args):
                         )
                     )
 
-            run.push_scores()
         run.push_output()
 
-        if run.is_scoring and run.human_in_the_loop:
+        # Only mark the submission finished once its output and scores are
+        # uploaded, so a failed upload ends in FAILED instead of a FINISHED
+        # submission without scores. The scores go last: uploading them puts
+        # the submission on the leaderboard, so nothing else may fail after.
+        if run.is_scoring:
+            run.push_scores()
             run._update_status(SubmissionStatus.FINISHED)
+        else:
+            # SCORING makes the API dispatch the scoring run, which reads the
+            # predictions, so only send it once they are uploaded.
+            run._update_status(SubmissionStatus.SCORING)
 
     except DockerImagePullException as e:
         msg = str(e).strip()
@@ -431,13 +452,11 @@ def replace_legacy_metadata_command(
     return command
 
 
-def md5(filename):
-    """Given some file return its md5, works well on large files"""
-    hash_md5 = hashlib.md5()
+def file_checksum(filename, algorithm):
+    """Given some file return its md5 or sha256, works well on large files"""
     with open(filename, "rb") as f:
-        for chunk in iter(lambda: f.read(4096), b""):
-            hash_md5.update(chunk)
-    return hash_md5.hexdigest()
+        digest = hashlib.file_digest(f, algorithm)
+    return digest.hexdigest()
 
 
 def get_folder_size_in_gb(folder):
@@ -517,13 +536,27 @@ class Run:
         self.completed_program_counter = 0
         # Create the folder then save the path to root_dir
         self.submission_run_directory = Settings.BASE_DIR + f'{self.run_related_name}__'
-        os.mkdir(self.submission_run_directory + task_type, mode=0o700)
+        try:
+            os.mkdir(self.submission_run_directory + task_type, mode=0o700)
+        except FileExistsError:
+            folder_to_delete = self.submission_run_directory + task_type
+            if folder_to_delete == "/":
+                logger.error("Trying to delete /")
+            else:
+                logger.warning("Folder already exists. This might be a re-run. Deleting content so that we can continue...")
+                shutil.rmtree(folder_to_delete)
+                os.mkdir(self.submission_run_directory + task_type, mode=0o700)
+        except Exception as e:
+            logger.error(e)
+
         self.root_dir = self.submission_run_directory + task_type
 
         self.bundle_dir = os.path.join(self.root_dir, "bundles")
         self.input_dir = os.path.join(self.root_dir, "input")
         self.output_dir = os.path.join(self.root_dir, "output")
-        self.data_dir = os.path.join(Settings.HOST_DIRECTORY, "data")  # absolute path to data in the host
+        self.data_dir = os.path.join(Settings.BASE_DIR, "data")            # path inside the worker container
+        self.reference_dir = os.path.join(Settings.BASE_DIR, "reference")  # path inside the worker container
+        self.model_cache_dir = os.path.join(Settings.BASE_DIR, "model_cache")
         self.logs = {}
 
         # Details for submission
@@ -574,15 +607,33 @@ class Run:
         self.websocket_url = f"{websocket_scheme}://{websocket_host}/submission_input/{self.user_pk}/{self.submission_id}/{self.secret}/"
 
         # Nice requests adapter with generous retries/etc.
+        # PATCH is deliberately not in allowed_methods: submission PATCHes are
+        # not all idempotent (the SCORING status dispatches a scoring task, and
+        # some _update_submission payloads append to server-side fields), so a
+        # transport-level replay after an ambiguous 5xx could repeat those side
+        # effects. Connect errors are still retried for every method because
+        # the request never reached the server. Status updates that are safe
+        # to repeat are retried explicitly through status_requests_session and
+        # submission_update.patch_submission.
         self.requests_session = requests.Session()
         adapter = requests.adapters.HTTPAdapter(
             max_retries=Retry(
                 total=3,
                 backoff_factor=1,
+                status_forcelist=[500, 502, 503, 504],
+                allowed_methods=["GET", "PUT"],
             )
         )
         self.requests_session.mount("http://", adapter)
         self.requests_session.mount("https://", adapter)
+
+        # Status updates use a dedicated session without adapter-level retries.
+        # This keeps the application-level retry bound exact and avoids stacking
+        # the existing transport retries with the status retry loop.
+        self.status_requests_session = requests.Session()
+        status_adapter = requests.adapters.HTTPAdapter(max_retries=0)
+        self.status_requests_session.mount("http://", status_adapter)
+        self.status_requests_session.mount("https://", status_adapter)
 
     async def watch_detailed_results(self):
         """Watches files alongside scoring + program containers, currently only used
@@ -656,7 +707,6 @@ class Run:
                                 f.write(str(data))
             except Exception as e:
                 logger.exception(f"Failed best-effort log file creation: {e}")
-
 
     def get_detailed_results_file_path(self):
         default_detailed_results_path = os.path.join(
@@ -754,13 +804,20 @@ class Run:
             ]
         return [run_args[name] for name in DETAILED_OUTPUT_NAMES]
 
-    def _update_submission(self, data):
+    def _update_submission(self, data, retry=False):
         url = f"{self.submissions_api_url}/submissions/{self.submission_id}/"
         data["secret"] = self.secret
 
-        logger.info(f"Updating submission @ {url} with data = {data}")
+        logger.info(f"Updating submission @ {url} with data = {mask_secret(data)}")
 
-        resp = self.requests_session.patch(url, data=data, timeout=150)
+        session = self.status_requests_session if retry else self.requests_session
+        resp = patch_submission(
+            session,
+            url,
+            data,
+            timeout=150,
+            retry=retry,
+        )
         if resp.status_code == 200:
             logger.info("Submission updated successfully!")
         else:
@@ -777,10 +834,22 @@ class Run:
             )
         data = {"status": status, "status_details": extra_information}
         try:
-            self._update_submission(data)
+            self._update_submission(
+                data,
+                retry=should_retry_submission_status(status),
+            )
         except Exception as e:
-            # Always catch exception and never raise error
             logger.exception(f"Failed to update submission status to {status}: {e}")
+            # Re-raise for terminal statuses so Celery marks the task as failed,
+            # and for SCORING: it is not retried, and a lost SCORING would
+            # otherwise leave the submission in Running forever. run_wrapper
+            # then marks it Failed.
+            if status in (
+                SubmissionStatus.FINISHED,
+                SubmissionStatus.FAILED,
+                SubmissionStatus.SCORING,
+            ):
+                raise
 
     def _get_container_image(self, image_name):
         logger.info("Running pull for image: {}".format(image_name))
@@ -1258,7 +1327,7 @@ class Run:
         volumes_host = [
             self._get_host_path(program_dir),
             self._get_host_path(self.output_dir),
-            self.data_dir,
+            self._get_host_path(self.data_dir),
             self._get_host_path(self.root_dir, "submission")
         ]
         volumes_config = {
@@ -1278,8 +1347,15 @@ class Run:
             volumes_host.extend([self._get_host_path(self.input_dir)])
             volumes_config.update({volumes_host[-1]: {"bind": "/app/input"}})
 
+            # Reference data, only for the scoring phase.
+            volumes_host.extend([self._get_host_path(self.reference_dir)])
+            volumes_config.update({volumes_host[-1]: {"bind": "/app/reference", "mode": "ro"}})
+
         # During Ingestion: Add `/app/input_data` to volumes_host and update volumes_config
         if kind == ProgramKind.INGESTION_PROGRAM:
+            # Model cache, instead of having to download it every time
+            volumes_host.extend([self._get_host_path(self.model_cache_dir)])
+            volumes_config.update({volumes_host[-1]: {"bind": "/app/model_cache"}})
             # NOTE: self.input_data is valid when running an ingestion program and competition task has input data
             if self.input_data:
                 volumes_host.extend([self._get_host_path(self.root_dir, "input_data")])
@@ -1444,15 +1520,16 @@ class Run:
                         raise SubmissionException("Can't copy file. Make sure the folder exists and that you are using only one compute worker")
                 else:
                     zip_file = self._get_bundle(url, path, cache=cache_this_bundle)
+                    sha256_checksum = file_checksum(zip_file, "sha256")
+                    logger.info(f"{path} has a SHA256 checksum of {sha256_checksum}")
 
                 # Computing checksum of the submission file during ingestion run
                 if url == self.submission_data and not self.is_scoring:
                     # We want to get a checksum of submissions so we can check if they are
                     # a solution, or maybe match them against other submissions later
-                    logger.info(f"Beginning MD5 checksum of submission: {zip_file}")
-                    checksum = md5(zip_file)
-                    logger.info(f"Checksum result: {checksum}")
-                    self._update_submission({"md5": checksum})
+                    md5_checksum = file_checksum(zip_file, "md5")
+                    logger.info(f"{path} has a MD5 checksum of {md5_checksum}")
+                    self._update_submission({"md5": md5_checksum})
 
         # During scoring: copy submission files into "input/res"
         if self.is_scoring:
@@ -1651,11 +1728,9 @@ class Run:
                 # Raise so upstream marks failed immediately
                 raise SubmissionException("Child task failed or non-zero return code")
 
-            if not self.human_in_the_loop:
-                self._update_status(SubmissionStatus.FINISHED)
-
-        else:
-            self._update_status(SubmissionStatus.SCORING)
+            # FINISHED is sent by run_wrapper once scores and output are uploaded.
+        # For a prediction run, SCORING is sent by run_wrapper once the
+        # predictions are uploaded.
 
     def wait_for_human_validation(self):
         container_output_dir = self.output_dir
@@ -1768,10 +1843,34 @@ class Run:
             "secret": self.secret,
             "scores": scores,
         }
-        logger.info(f"Submitting these scores to {url}: {scores} with data = {data}")
-        resp = self.requests_session.post(url, json=data)
-        logger.info(resp)
-        logger.info(str(resp.content))
+        logger.info(f"Submitting these scores to {url}: {scores} with data = {mask_secret(data)}")
+        # Retry transient failures on the no-retry status session so the attempt
+        # bound is exact. A retry after a POST that timed out but succeeded gets
+        # 409 from the API (scores already exist), which counts as success.
+        try:
+            resp = request_with_retry(
+                self.status_requests_session,
+                "POST",
+                url,
+                json=data,
+                retry=True,
+                timeout=(10, 150),
+            )
+        except requests.RequestException as e:
+            raise SubmissionException(f"Failed to upload scores: {e}") from e
+
+        if resp.status_code == 409:
+            logger.warning(
+                f"Scores already uploaded for submission {self.submission_id}, "
+                "likely by an earlier attempt. Treating as success."
+            )
+            return
+        if not 200 <= resp.status_code < 300:
+            raise SubmissionException(
+                f"Failed to upload scores: status={resp.status_code}, "
+                f"response={resp.text[:500]}"
+            )
+        logger.info(f"Scores uploaded successfully for submission {self.submission_id}")
 
     def push_output(self):
         """Output is pushed at the end of both prediction and scoring steps."""

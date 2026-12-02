@@ -19,7 +19,7 @@ def browser_context_args(browser_context_args):
 def run_tests(page, competition, submission, expected_result="Finished") -> None:
     page.goto("/")
     page.get_by_role("link", name=" Benchmarks/Competitions").click()
-    page.get_by_role("link", name=" Upload").click()
+    page.get_by_role("link", name="Upload", exact=True).click()
     with page.expect_file_chooser() as fc_info:
         page.get_by_role("button", name="").click()
     file_chooser = fc_info.value
@@ -54,6 +54,7 @@ def run_tests(page, competition, submission, expected_result="Finished") -> None
         except:
             page.locator("td:nth-child(7) > span > .icon").first.click(timeout=300)
         page.locator("div").filter(has_text=re.compile(r"^Results$")).click()
+        page.reload()
         expect(
             page.locator("#leaderboardTable").get_by_role(
                 "link", name=data["default_user"]["username"]
@@ -136,7 +137,7 @@ def test_v18_autowsl(page: Page):
 def test_v2_multiTask(page: Page) -> None:
     page.goto("/")
     page.get_by_role("link", name=" Benchmarks/Competitions").click()
-    page.get_by_role("link", name=" Upload").click()
+    page.get_by_role("link", name="Upload", exact=True).click()
     with page.expect_file_chooser() as fc_info:
         page.get_by_role("button", name="").click()
     file_chooser = fc_info.value
@@ -163,6 +164,7 @@ def test_v2_multiTask(page: Page) -> None:
     except Exception:
         page.locator("td:nth-child(7) > span > .icon").first.click(timeout=300)
     page.locator("div").filter(has_text=re.compile(r"^Results$")).click()
+    page.reload()
     expect(
         page.locator("#leaderboardTable").get_by_role(
             "link", name=data["default_user"]["username"]
@@ -189,7 +191,7 @@ def test_v2_multiTask(page: Page) -> None:
 def test_v2_multiTaskFactSheet(page: Page) -> None:
     page.goto("/")
     page.get_by_role("link", name=" Benchmarks/Competitions").click()
-    page.get_by_role("link", name=" Upload").click()
+    page.get_by_role("link", name="Upload", exact=True).click()
     with page.expect_file_chooser() as fc_info:
         page.get_by_role("button", name="").click()
     file_chooser = fc_info.value
@@ -222,6 +224,7 @@ def test_v2_multiTaskFactSheet(page: Page) -> None:
     except:
         page.locator("td:nth-child(7) > span > .icon").first.click(timeout=300)
     page.locator("div").filter(has_text=re.compile(r"^Results$")).click()
+    page.reload()
     expect(
         page.locator("#leaderboardTable").get_by_role(
             "link", name=data["default_user"]["username"]

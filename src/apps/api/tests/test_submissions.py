@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils.timezone import now
 from rest_framework.test import APITestCase
 
+from competitions.tasks import _run_submission
 from competitions.models import Submission, CompetitionParticipant
 from factories import UserFactory, CompetitionFactory, PhaseFactory, CompetitionParticipantFactory, SubmissionFactory, \
     TaskFactory, OrganizationFactory, DataFactory, LeaderboardFactory, ColumnFactory, SubmissionScoreFactory
@@ -114,13 +115,26 @@ class SubmissionAPITests(APITestCase):
         assert resp.status_code == 403
         assert resp.data["detail"] == "You do not have permission to delete this submission!"
 
-    def test_can_delete_submission_you_created(self):
+    def test_can_soft_delete_submission_you_created(self):
+        # Participants can only soft delete their own (non-running, non-leaderboard) submissions
+        self.existing_submission.status = Submission.FINISHED
+        self.existing_submission.save()
         url = reverse('submission-detail', args=(self.existing_submission.pk,))
         # As user who made submission
         self.client.force_login(self.participant)
         resp = self.client.delete(url)
-        assert resp.status_code == 204
-        assert not Submission.objects.filter(pk=self.existing_submission.pk).exists()
+        assert resp.status_code == 200
+        submission = Submission.objects.get(pk=self.existing_submission.pk)
+        assert submission.is_soft_deleted
+
+    def test_cannot_delete_running_submission_you_created(self):
+        url = reverse('submission-detail', args=(self.existing_submission.pk,))
+        # existing_submission is in SUBMITTED (running) state
+        self.client.force_login(self.participant)
+        resp = self.client.delete(url)
+        assert resp.status_code == 403
+        assert resp.data["error"] == "You are not allowed to delete a running submission"
+        assert not Submission.objects.get(pk=self.existing_submission.pk).is_soft_deleted
 
     def test_super_user_can_delete_submission_you_created(self):
         url = reverse('submission-detail', args=(self.existing_submission.pk,))
@@ -145,122 +159,8 @@ class SubmissionAPITests(APITestCase):
         resp = self.client.delete(url)
 
         assert resp.status_code == 403
-        assert resp.data["detail"] == "You cannot delete a leaderboard submission!"
-
-    def test_no_one_can_see_detailed_result_when_visualization_is_false(self):
-        self.comp.enable_detailed_results = False
-        self.comp.save()
-        url = reverse('submission-get-detail-result', args=(self.existing_submission.pk,))
-
-        # Competition creator cannot see detail result
-        self.client.force_login(self.creator)
-        resp = self.client.get(url)
-        assert resp.status_code == 404
-
-        # Collaborator cannot see detail result
-        self.client.force_login(self.collaborator)
-        resp = self.client.get(url)
-        assert resp.status_code == 404
-
-        # Superuser cannot see detail result
-        self.client.force_login(self.superuser)
-        resp = self.client.get(url)
-        assert resp.status_code == 404
-
-        # Actual user cannot see their submission detail result
-        self.client.force_login(self.participant)
-        resp = self.client.get(url)
-        assert resp.status_code == 404
-
-        # Regular user cannot see submission detail result
-        self.client.force_login(self.other_user)
-        resp = self.client.get(url)
-        assert resp.status_code == 404
-
-    def test_who_can_see_detailed_result_when_visualization_is_true_and_competition_is_private(self):
-        self.comp.enable_detailed_results = True
-        self.comp.published = False
-        self.comp.save()
-
-        url = reverse("submission-get-detail-result", args=(self.existing_submission.pk,))
-
-        # Anonymous user cannot see submission detail result
-        resp = self.client.get(url)
-        assert resp.status_code == 403
-
-        # Competition creator can see detail result
-        self.client.force_login(self.creator)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        # Collaborator can see detail result
-        self.client.force_login(self.collaborator)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        # Superuser can see detail result
-        self.client.force_login(self.superuser)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        # Approved user can see submission detail result
-        self.client.force_login(self.participant)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        # Pending user cannot see submission detail result
-        self.client.force_login(self.pending_participant)
-        resp = self.client.get(url)
-        assert resp.status_code == 403
-
-        # Denied user cannot see submission detail result
-        self.client.force_login(self.denied_participant)
-        resp = self.client.get(url)
-        assert resp.status_code == 403
-
-        # Regular user cannot see submission detail result
-        self.client.force_login(self.other_user)
-        resp = self.client.get(url)
-        assert resp.status_code == 403
-
-    def test_who_can_see_detailed_result_when_visualization_is_true_and_competition_is_public(self):
-        self.comp.enable_detailed_results = True
-        self.comp.published = True
-        self.comp.save()
-
-        url = reverse("submission-get-detail-result", args=(self.existing_submission.pk,))
-
-        # Detailed results are publicly available
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        self.client.force_login(self.creator)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        self.client.force_login(self.collaborator)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        self.client.force_login(self.superuser)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        self.client.force_login(self.participant)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        self.client.force_login(self.pending_participant)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        self.client.force_login(self.denied_participant)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
-
-        self.client.force_login(self.other_user)
-        resp = self.client.get(url)
-        assert resp.status_code == 200
+        assert resp.data["error"] == "You are not allowed to delete a leaderboard submission"
+        assert not Submission.objects.get(pk=self.leaderboard_submission.pk).is_soft_deleted
 
     def test_anonymous_cannot_list_or_retrieve_submissions(self):
         """
@@ -453,6 +353,254 @@ class SubmissionGetDetailsAPITests(APITestCase):
         assert resp.data['detailed_result'] is None
 
 
+class SubmissionGetDetailResultAPITests(APITestCase):
+    """
+    Tests for the submission detailed result API, grouped by who is requesting:
+    admins (creator, collaborators, superusers), approved participants and everyone else.
+    """
+    def setUp(self):
+        self.creator = UserFactory(username='creator', password='creator')
+        self.collaborator = UserFactory(username='collab', password='collab')
+        self.superuser = UserFactory(is_superuser=True, is_staff=True)
+
+        # Public competition with detailed results enabled and shown in the leaderboard
+        self.comp = CompetitionFactory(
+            created_by=self.creator,
+            collaborators=[self.collaborator],
+            published=True,
+            enable_detailed_results=True,
+            show_detailed_results_in_leaderboard=True,
+        )
+        self.phase = PhaseFactory(competition=self.comp)
+        self.leaderboard = LeaderboardFactory()
+
+        # Approved participants: one owns the submissions, the other owns none
+        self.owner = UserFactory(username='participant_owner', password='other')
+        self.other_participant = UserFactory(username='participant_approved', password='other')
+        CompetitionParticipantFactory(user=self.owner, competition=self.comp, status=CompetitionParticipant.APPROVED)
+        CompetitionParticipantFactory(user=self.other_participant, competition=self.comp, status=CompetitionParticipant.APPROVED)
+
+        # Users who are not approved participants
+        self.pending_participant = UserFactory(username='participant_pending', password='other')
+        self.denied_participant = UserFactory(username='participant_denied', password='other')
+        self.other_user = UserFactory(username='other_user', password='other')
+        CompetitionParticipantFactory(user=self.pending_participant, competition=self.comp, status=CompetitionParticipant.PENDING)
+        CompetitionParticipantFactory(user=self.denied_participant, competition=self.comp, status=CompetitionParticipant.DENIED)
+
+        # Submission that is NOT on the leaderboard
+        self.submission = SubmissionFactory(
+            phase=self.phase,
+            owner=self.owner,
+            status=Submission.FINISHED,
+            leaderboard=None
+        )
+
+        # Submission that is on the leaderboard
+        self.leaderboard_submission = SubmissionFactory(
+            phase=self.phase,
+            owner=self.owner,
+            status=Submission.FINISHED,
+            leaderboard=self.leaderboard
+        )
+
+        # Submission that is soft-deleted
+        self.soft_deleted_submission = SubmissionFactory(
+            phase=self.phase,
+            owner=self.owner,
+            status=Submission.FINISHED,
+            is_soft_deleted=True,
+            leaderboard=None
+        )
+
+        # None means a logged-out user
+        self.admins = [self.creator, self.collaborator, self.superuser]
+        self.participants = [self.owner, self.other_participant]
+        self.non_participants = [None, self.pending_participant, self.denied_participant, self.other_user]
+
+    def _get(self, submission, user=None):
+        """Request the detailed result of `submission` as `user`, or logged out when `user` is None."""
+        self.client.logout()
+        if user:
+            self.client.force_login(user)
+        return self.client.get(reverse('submission-get-detail-result', args=(submission.pk,)))
+
+    # ---------- Everyone ----------
+
+    def test_no_one_can_see_detailed_result_when_detailed_results_are_disabled(self):
+        """
+        Admins, approved participants and everyone else request the detailed result of a leaderboard submission
+        of a competition that has detailed results disabled.
+        Expects a 404 response for all of them.
+        """
+        self.comp.enable_detailed_results = False
+        self.comp.save()
+
+        for user in self.admins + self.participants + self.non_participants:
+            assert self._get(self.leaderboard_submission, user).status_code == 404
+
+    def test_no_one_can_see_detailed_result_of_submission_that_does_not_exist(self):
+        """
+        Admins, approved participants and everyone else request the detailed result
+        with a submission id that does not exist.
+        Expects a 404 response for all of them.
+        """
+        # Unsaved submission with an id that is not in the database
+        invalid_id = Submission.objects.order_by('-pk').first().pk + 1
+        missing_submission = Submission(pk=invalid_id)
+
+        for user in self.admins + self.participants + self.non_participants:
+            assert self._get(missing_submission, user).status_code == 404
+
+    def test_no_one_can_see_detailed_result_of_soft_deleted_submission(self):
+        """
+        Admins, approved participants and everyone else request the detailed result
+        of a submission that is soft-deleted.
+        Expects a 404 response for all of them.
+        """
+        for user in self.admins + self.participants + self.non_participants:
+            assert self._get(self.soft_deleted_submission, user).status_code == 404
+
+    # ---------- Admins ----------
+
+    def test_admins_can_see_any_detailed_result(self):
+        """
+        The creator, a collaborator and a superuser request the detailed result of a submission that is on
+        the leaderboard and of one that is not, in a private competition that does not show detailed results
+        in the leaderboard and whose phase hides output.
+        Expects a 200 response for all of them on both submissions.
+        """
+        self.comp.published = False
+        self.comp.show_detailed_results_in_leaderboard = False
+        self.comp.save()
+        self.phase.hide_output = True
+        self.phase.save()
+
+        for user in self.admins:
+            assert self._get(self.submission, user).status_code == 200
+            assert self._get(self.leaderboard_submission, user).status_code == 200
+
+    # ---------- Approved participants ----------
+
+    def test_participant_can_see_detailed_result_of_own_submission(self):
+        """
+        An approved participant requests the detailed result of their own submission
+        that is not on the leaderboard, in a phase that does not hide output.
+        Expects a 200 response.
+        """
+        assert self._get(self.submission, self.owner).status_code == 200
+
+    def test_participant_can_see_detailed_result_of_leaderboard_submission_of_private_competition(self):
+        """
+        An approved participant requests the detailed result of someone else's submission
+        that is on the leaderboard of a private competition.
+        Expects a 200 response.
+        """
+        self.comp.published = False
+        self.comp.save()
+
+        assert self._get(self.leaderboard_submission, self.other_participant).status_code == 200
+
+    def test_participant_cannot_see_detailed_result_of_other_submission_not_on_leaderboard(self):
+        """
+        An approved participant requests the detailed result of someone else's submission
+        that is not on the leaderboard.
+        Expects a 403 response.
+        """
+        assert self._get(self.submission, self.other_participant).status_code == 403
+
+    def test_participant_cannot_see_detailed_result_of_leaderboard_submission_when_not_shown_in_leaderboard(self):
+        """
+        An approved participant requests the detailed result of someone else's submission
+        that is on the leaderboard of a competition that does not show detailed results in the leaderboard.
+        Expects a 403 response.
+        """
+        self.comp.show_detailed_results_in_leaderboard = False
+        self.comp.save()
+
+        assert self._get(self.leaderboard_submission, self.other_participant).status_code == 403
+
+    def test_participant_can_see_detailed_result_of_own_leaderboard_submission_when_not_shown_in_leaderboard(self):
+        """
+        An approved participant requests the detailed result of their own submission
+        that is on the leaderboard of a competition that does not show detailed results in the leaderboard.
+        Expects a 200 response.
+        """
+        self.comp.show_detailed_results_in_leaderboard = False
+        self.comp.save()
+
+        assert self._get(self.leaderboard_submission, self.owner).status_code == 200
+
+    def test_participants_cannot_see_detailed_result_when_phase_hides_output(self):
+        """
+        The owner and another approved participant request the detailed result of a leaderboard submission
+        in a phase that hides output.
+        Expects a 403 response for both.
+        """
+        self.phase.hide_output = True
+        self.phase.save()
+
+        for user in self.participants:
+            assert self._get(self.leaderboard_submission, user).status_code == 403
+
+    # ---------- Everyone else ----------
+
+    def test_non_participants_can_see_detailed_result_of_leaderboard_submission_of_public_competition(self):
+        """
+        A logged-out user, a pending participant, a denied participant and an unrelated user request
+        the detailed result of a leaderboard submission of a public competition
+        that shows detailed results in the leaderboard.
+        Expects a 200 response for all of them.
+        """
+        for user in self.non_participants:
+            assert self._get(self.leaderboard_submission, user).status_code == 200
+
+    def test_non_participants_cannot_see_detailed_result_of_private_competition(self):
+        """
+        A logged-out user, a pending participant, a denied participant and an unrelated user request
+        the detailed result of a leaderboard submission of a private competition.
+        Expects a 403 response for all of them.
+        """
+        self.comp.published = False
+        self.comp.save()
+
+        for user in self.non_participants:
+            assert self._get(self.leaderboard_submission, user).status_code == 403
+
+    def test_non_participants_cannot_see_detailed_result_when_not_shown_in_leaderboard(self):
+        """
+        A logged-out user, a pending participant, a denied participant and an unrelated user request
+        the detailed result of a leaderboard submission of a public competition
+        that does not show detailed results in the leaderboard.
+        Expects a 403 response for all of them.
+        """
+        self.comp.show_detailed_results_in_leaderboard = False
+        self.comp.save()
+
+        for user in self.non_participants:
+            assert self._get(self.leaderboard_submission, user).status_code == 403
+
+    def test_non_participants_cannot_see_detailed_result_of_submission_not_on_leaderboard(self):
+        """
+        A logged-out user, a pending participant, a denied participant and an unrelated user request
+        the detailed result of a submission of a public competition that is not on the leaderboard.
+        Expects a 403 response for all of them.
+        """
+        for user in self.non_participants:
+            assert self._get(self.submission, user).status_code == 403
+
+    def test_non_participants_cannot_see_detailed_result_when_phase_hides_output(self):
+        """
+        A logged-out user, a pending participant, a denied participant and an unrelated user request
+        the detailed result of a leaderboard submission of a public competition in a phase that hides output.
+        Expects a 403 response for all of them.
+        """
+        self.phase.hide_output = True
+        self.phase.save()
+
+        for user in self.non_participants:
+            assert self._get(self.leaderboard_submission, user).status_code == 403
+
+
 class SubmissionUpdateTest(APITestCase):
     def setUp(self):
         self.user = UserFactory(username='test')
@@ -550,13 +698,31 @@ class TaskSelectionTests(APITestCase):
     def test_can_select_tasks_when_making_submissions(self):
         self.client.login(username="creator", password="creator")
 
-        # Mock _send_to_compute_worker so submissions don't actually run
-        with mock.patch('competitions.tasks._send_to_compute_worker'):
-            resp = self.client.post(self.submission_url, self.submission_data)
-            # Check that the submission was created
-            assert resp.status_code == 201
-            # Make sure only the selected tasks are run
-            assert list(self.phase.submissions.get(id=resp.json().get('id')).children.all().order_by('task__pk').values_list('task', flat=True)) == self.sorted_tasks
+        with mock.patch(
+            "competitions.tasks.run_submission",
+            side_effect=lambda pk, tasks=None, **kwargs: _run_submission(
+                pk,
+                [t.pk for t in tasks] if tasks else None,
+                **kwargs,
+            ),
+        ):
+            with mock.patch("competitions.tasks._send_to_compute_worker"):
+                with self.captureOnCommitCallbacks(execute=True):
+                    resp = self.client.post(
+                        self.submission_url,
+                        self.submission_data,
+                    )
+
+        assert resp.status_code == 201
+        sub = Submission.objects.get(id=resp.json().get("id"))
+
+        assert set(sub.children.values_list("task_id", flat=True)) == set(
+            self.submission_data["tasks"]
+        )
+
+        with mock.patch("competitions.tasks._send_to_compute_worker"):
+            with self.captureOnCommitCallbacks(execute=True):
+                assert sub.re_run().pk == sub.pk
 
     def test_cannot_select_tasks_on_wrong_phase(self):
         self.client.login(username="creator", password="creator")
@@ -575,18 +741,30 @@ class TaskSelectionTests(APITestCase):
     def test_can_re_run_submissions_with_multiple_tasks(self):
         self.client.login(username="creator", password="creator")
 
-        # Mock _send_to_compute_worker so submissions don't actually run
-        with mock.patch('competitions.tasks._send_to_compute_worker'):
-            resp = self.client.post(self.submission_url, self.submission_data)
+        with mock.patch(
+            "competitions.tasks._run_submission.apply_async",
+            side_effect=lambda args, **kwargs: _run_submission(*args),
+        ):
+            with mock.patch("competitions.tasks._send_to_compute_worker"):
+                resp = self.client.post(self.submission_url, self.submission_data)
 
-            sub = Submission.objects.get(id=resp.json().get('id'))
-            sub.re_run()
+                assert resp.status_code == 201
+                sub = Submission.objects.get(id=resp.json().get("id"))
 
-            sub_copy = Submission.objects.filter(has_children=True).order_by('created_when').last()
-            # Check sub_copy is a new submission
-            assert sub.pk != sub_copy.pk
-            # Make sure the selected tasks were run in the duplicate submission's children
-            assert list(sub_copy.children.all().order_by('task__pk').values_list('task', flat=True)) == self.sorted_tasks
+                children_before = set(sub.children.values_list("pk", flat=True))
+                count_before = Submission.objects.count()
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    result = sub.re_run()
+
+        assert result.pk == sub.pk
+        assert Submission.objects.count() == count_before
+
+        sub.refresh_from_db()
+        assert set(sub.children.values_list("pk", flat=True)) == children_before
+        assert list(
+            sub.children.order_by("task__pk").values_list("task", flat=True)
+        ) == self.sorted_tasks
 
     def test_cannot_re_run_submissions_with_specific_task_without_permission(self):
         other_user = UserFactory(username="otheruser", password="otheruser")
@@ -1041,16 +1219,12 @@ class SubmissionBulkDownloadTests(APITestCase):
 
 class HiddenColumnSubmissionScoreTests(APITestCase):
     """
-    Column.hidden is meant to hide a score from everyone
-    (e.g. so participants can't tune submissions against it), so a hidden
-    column's score must never appear in the submission-list
-    (`/api/submissions/?phase=<id>`) or submission-detail
-    (`/api/submissions/<pk>/`) responses, for any viewer - the submission's
-    own owner, or organizer/admin alike - consistent with how hidden columns
-    are already excluded from leaderboard column metadata.
-    (Previously SubmissionSerializer.scores serialized every SubmissionScore
-    row with no awareness of Column.hidden, so hidden-column values leaked
-    to anyone who could see the submission at all.)
+    Column.hidden keeps a score private to the competition admins (creator,
+    collaborators, superusers): participants can't tune submissions against
+    it, while the organizers can monitor it. A hidden column's score appears
+    in the submission-list (`/api/submissions/?phase=<id>`) and
+    submission-detail (`/api/submissions/<pk>/`) responses for the admins
+    only, flagged `hidden`, and never for the submission's own owner.
 
     Anonymous viewers aren't covered here: SubmissionViewSet.get_queryset
     returns nothing at all to them, tested separately by
@@ -1059,9 +1233,10 @@ class HiddenColumnSubmissionScoreTests(APITestCase):
 
     def setUp(self):
         self.creator = UserFactory(username='hcss_creator', password='test')
+        self.collaborator = UserFactory(username='hcss_collab', password='test')
         self.superuser = UserFactory(username='hcss_admin', password='test', is_superuser=True, is_staff=True)
         self.owner = UserFactory(username='hcss_owner', password='test')
-        self.comp = CompetitionFactory(created_by=self.creator)
+        self.comp = CompetitionFactory(created_by=self.creator, collaborators=[self.collaborator])
         self.leaderboard = LeaderboardFactory(primary_index=0)
         self.phase = PhaseFactory(competition=self.comp, leaderboard=self.leaderboard)
 
@@ -1122,31 +1297,318 @@ class HiddenColumnSubmissionScoreTests(APITestCase):
         assert self.hidden_column.key not in keys
         assert self.visible_column.key in keys
 
-    def test_competition_creator_does_not_see_hidden_column_score(self):
-        """
-        For consistency with how hidden columns are excluded from leaderboard
-        column metadata for everyone, the competition creator must not see
-        the hidden column's score via submission-detail either. Expected:
-        only the visible column's score is present.
-        """
-        self.client.force_login(self.creator)
-        url = reverse('submission-detail', args=(self.submission.pk,))
-        resp = self.client.get(url)
+    def assert_sees_hidden_column_score(self, user):
+        """As a competition admin, the hidden score is in both the list and the detail, flagged hidden."""
+        self.client.force_login(user)
+        resp = self.client.get(reverse('submission-list'), {'phase': self.phase.id})
         assert resp.status_code == 200
-        keys = self.score_column_keys_from_detail(resp)
-        assert self.hidden_column.key not in keys
-        assert self.visible_column.key in keys
+        assert self.score_column_keys_from_list(resp) == {self.visible_column.key, self.hidden_column.key}
 
-    def test_superuser_does_not_see_hidden_column_score(self):
-        """
-        Even a superuser/site-admin must not see the hidden column's score
-        via submission-detail, for the same consistency reason. Expected:
-        only the visible column's score is present.
-        """
-        self.client.force_login(self.superuser)
-        url = reverse('submission-detail', args=(self.submission.pk,))
-        resp = self.client.get(url)
+        resp = self.client.get(reverse('submission-detail', args=(self.submission.pk,)))
         assert resp.status_code == 200
-        keys = self.score_column_keys_from_detail(resp)
-        assert self.hidden_column.key not in keys
-        assert self.visible_column.key in keys
+        hidden = {score['column_key']: score['hidden'] for score in resp.json()['scores']}
+        assert hidden == {self.visible_column.key: False, self.hidden_column.key: True}
+
+    def test_competition_creator_sees_hidden_column_score(self):
+        self.assert_sees_hidden_column_score(self.creator)
+
+    def test_collaborator_sees_hidden_column_score(self):
+        self.assert_sees_hidden_column_score(self.collaborator)
+
+    def test_superuser_sees_hidden_column_score(self):
+        self.assert_sees_hidden_column_score(self.superuser)
+
+
+class SubmissionReRunTests(APITestCase):
+    """
+    Tests for the re_run_submission endpoint of SubmissionViewSet.
+    run_submission is mocked so that rerun submissions are not sent to Celery.
+    The mock also records its arguments, which lets the tests check which tasks a rerun is started on.
+    """
+
+    def setUp(self):
+        self.superuser = UserFactory(is_superuser=True, is_staff=True)
+        self.creator = UserFactory(username='creator')
+        self.collaborator = UserFactory(username='collab')
+        self.participant = UserFactory(username='participant')
+        self.other_user = UserFactory(username='other_user')
+
+        self.comp = CompetitionFactory(created_by=self.creator, collaborators=[self.collaborator])
+        self.phase = PhaseFactory(competition=self.comp)
+
+        # One submission of the participant for every status
+        self.submissions = [
+            SubmissionFactory(phase=self.phase, owner=self.participant, status=status)
+            for status, _ in Submission.STATUS_CHOICES
+        ]
+
+    def re_run(self, submission):
+        url = reverse('submission-re-run-submission', args=(submission.pk,))
+        return self.client.post(url)
+
+    def test_organizers_and_superuser_can_re_run_submission_in_any_status(self):
+        """
+        Competition creator, collaborator and superuser rerun a submission in every status.
+        Expect 200 and a new submission for each.
+        """
+        statuses = {s.pk: s.status for s in self.submissions}
+        count = Submission.objects.count()
+        for user in [self.creator, self.collaborator, self.superuser]:
+            self.client.force_login(user)
+            for submission in self.submissions:
+                original = statuses[submission.pk]
+                Submission.objects.filter(pk=submission.pk).update(status=original)
+                with mock.patch("competitions.tasks.run_submission"):
+                    with self.captureOnCommitCallbacks(execute=True):
+                        resp = self.re_run(submission=submission)
+                if original in Submission.RERUNNABLE_STATUSES:
+                    assert resp.status_code == 200, f'{user.username} could not rerun a "{original}" submission'
+                    assert resp.data['id'] == submission.pk
+                else:
+                    assert resp.status_code == 403, f'{user.username} reran a "{original}" submission'
+        assert Submission.objects.count() == count
+
+    def test_re_run_submission_copies_submission_details(self):
+        """
+        Organizer reruns a submission made for an organization.
+        Expect the new submission to have the same owner, phase, task, data, organization
+        and fact sheet answers, and to be a fresh submission that is started.
+        """
+        organization = OrganizationFactory()
+        submission = SubmissionFactory(
+            phase=self.phase,
+            owner=self.participant,
+            status=Submission.FINISHED,
+            organization=organization,
+            fact_sheet_answers={'team_name': 'Team A'},
+        )
+
+        self.client.force_login(self.creator)
+        old_secret = submission.secret
+        with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+            with self.captureOnCommitCallbacks(execute=True):
+                resp = self.re_run(submission=submission)
+        assert resp.status_code == 200
+
+        assert resp.data['id'] == submission.pk
+        submission.refresh_from_db()
+        assert submission.owner == self.participant
+        assert submission.organization == organization
+        assert submission.fact_sheet_answers == {'team_name': 'Team A'}
+        assert submission.has_children is False
+        assert submission.parent is None
+        assert submission.is_soft_deleted is False
+        assert submission.status == Submission.SUBMITTING
+        assert submission.secret != old_secret
+
+        run_submission_mock.assert_called_once()
+        assert run_submission_mock.call_args.args[0] == submission.pk
+        assert list(run_submission_mock.call_args.kwargs['tasks']) == [submission.task]
+
+    def test_re_run_multi_task_submission(self):
+        """
+        Organizer reruns a parent submission whose children ran on two different tasks.
+        Expect the SAME parent and children rows to be reset and started again, and no new submission.
+        """
+        tasks = [TaskFactory(), TaskFactory()]
+        self.phase.tasks.add(*tasks)
+
+        organization = OrganizationFactory()
+        parent = SubmissionFactory(
+            phase=self.phase,
+            owner=self.participant,
+            status=Submission.FINISHED,
+            has_children=True,
+            task=None,
+            organization=organization,
+        )
+        children = []
+        for task in tasks:
+            children.append(SubmissionFactory(
+                phase=self.phase,
+                owner=self.participant,
+                status=Submission.FINISHED,
+                parent=parent,
+                task=task,
+                data=parent.data,
+                organization=organization,
+            ))
+        count_before = Submission.objects.count()
+        old_secrets = {c.pk: c.secret for c in children}
+
+        self.client.force_login(self.creator)
+        with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+            with self.captureOnCommitCallbacks(execute=True):
+                resp = self.re_run(submission=parent)
+        assert resp.status_code == 200
+
+        # Same row, no new submission
+        assert resp.data['id'] == parent.pk
+        assert Submission.objects.count() == count_before
+
+        parent.refresh_from_db()
+        assert parent.has_children is True
+        assert parent.task is None
+        assert parent.owner == self.participant
+        assert parent.organization == organization
+        assert parent.status == Submission.SUBMITTED
+
+        # Children are the same rows, reset, with a new secret
+        assert set(parent.children.values_list('pk', flat=True)) == {c.pk for c in children}
+        for child in parent.children.all():
+            assert child.status == Submission.SUBMITTING
+            assert child.secret != old_secrets[child.pk]
+            assert child.task in tasks
+
+        # The parent is started once, its existing children are sent by the site worker
+        run_submission_mock.assert_called_once()
+        assert run_submission_mock.call_args.args[0] == parent.pk
+
+    def test_cannot_re_run_soft_deleted_submission(self):
+        """Organizer and superuser rerun a soft-deleted submission. Expect 403 and no new submission."""
+        submission = SubmissionFactory(
+            phase=self.phase,
+            owner=self.participant,
+            status=Submission.FINISHED,
+            is_soft_deleted=True,
+        )
+        submission_count = Submission.objects.count()
+
+        for user in [self.creator, self.superuser]:
+            self.client.force_login(user)
+            with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+                resp = self.re_run(submission=submission)
+            assert resp.status_code == 403
+            assert resp.data['detail'] == 'Cannot re-run a deleted submission'
+            run_submission_mock.assert_not_called()
+
+        assert Submission.objects.count() == submission_count
+
+    def test_submission_owner_cannot_re_run_submission(self):
+        """
+        Submission owner, who is not an organizer, reruns their own submission in every status.
+        Expect 403 for each and no new submissions created.
+        """
+        self.client.force_login(self.participant)
+        for submission in self.submissions:
+            resp = self.re_run(submission=submission)
+            assert resp.status_code == 403
+            assert resp.data['detail'] == 'You do not have permission to re-run submissions'
+        assert Submission.objects.count() == len(self.submissions)
+
+    def test_other_user_cannot_re_run_submission(self):
+        """User who is neither the owner nor an organizer reruns a submission. Expect 403 and no new submission."""
+        self.client.force_login(self.other_user)
+        resp = self.re_run(submission=self.submissions[0])
+        assert resp.status_code == 403
+        assert Submission.objects.count() == len(self.submissions)
+
+    def test_anonymous_user_cannot_re_run_submission(self):
+        """Anonymous user reruns a submission. Expect 403 and no new submission."""
+        resp = self.re_run(submission=self.submissions[0])
+        assert resp.status_code == 403
+        assert Submission.objects.count() == len(self.submissions)
+
+
+class SubmissionResubmitTests(APITestCase):
+    """
+    Tests for the resubmit_submission and resubmit_many_submissions endpoints of SubmissionViewSet.
+    run_submission is mocked so that resubmissions are not sent to Celery.
+    """
+
+    def setUp(self):
+        self.creator = UserFactory(username='creator')
+        self.collaborator = UserFactory(username='collab')
+        self.participant = UserFactory(username='participant')
+        self.comp = CompetitionFactory(created_by=self.creator, collaborators=[self.collaborator])
+        self.phase = PhaseFactory(competition=self.comp)
+        self.submission = SubmissionFactory(phase=self.phase, owner=self.participant, status=Submission.FINISHED)
+
+    def resubmit(self, submission):
+        return self.client.post(reverse('submission-resubmit-submission', args=(submission.pk,)))
+
+    def resubmit_many(self, submissions):
+        url = reverse('submission-resubmit-many-submissions')
+        return self.client.post(url, [s.pk for s in submissions], format='json')
+
+    def test_organizer_can_resubmit_on_current_tasks(self):
+        self.client.force_login(self.creator)
+        new_task = TaskFactory()
+        self.phase.tasks.set([new_task])
+        with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+            resp = self.resubmit(self.submission)
+        assert resp.status_code == 200, resp.data
+        new_sub = Submission.objects.get(pk=resp.data['id'])
+        assert new_sub.resubmitted_from == self.submission
+        assert new_sub.owner == self.participant
+        assert new_sub.data == self.submission.data
+        assert new_sub.name == self.submission.name
+        assert list(run_submission_mock.call_args.kwargs['tasks']) == [new_task]
+
+    def test_non_organizer_cannot_resubmit(self):
+        self.client.force_login(self.participant)
+        with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+            assert self.resubmit(self.submission).status_code == 403
+            assert self.resubmit_many([self.submission]).status_code == 403
+        run_submission_mock.assert_not_called()
+        assert Submission.objects.count() == 1
+
+    def test_cannot_resubmit_unfinished_submission(self):
+        submission = SubmissionFactory(phase=self.phase, owner=self.participant, status=Submission.RUNNING)
+        self.client.force_login(self.creator)
+        with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+            resp = self.resubmit(submission)
+        assert resp.status_code == 403
+        run_submission_mock.assert_not_called()
+
+    def test_cannot_resubmit_soft_deleted_submission(self):
+        self.submission.soft_delete()
+        self.client.force_login(self.creator)
+        with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+            assert self.resubmit(self.submission).status_code == 403
+            assert self.resubmit_many([self.submission]).status_code == 403
+        run_submission_mock.assert_not_called()
+
+    def test_cannot_resubmit_on_phase_without_tasks(self):
+        self.phase.tasks.clear()
+        self.client.force_login(self.creator)
+        with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+            assert self.resubmit(self.submission).status_code == 400
+        run_submission_mock.assert_not_called()
+
+    def test_non_staff_organizers_can_resubmit_many(self):
+        other = SubmissionFactory(phase=self.phase, owner=self.participant, status=Submission.FAILED)
+        for user in [self.creator, self.collaborator]:
+            self.client.force_login(user)
+            with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+                resp = self.resubmit_many([self.submission, other])
+            assert resp.status_code == 200, f'{user.username} could not resubmit many'
+            assert resp.data['count'] == 2
+            assert run_submission_mock.call_count == 2
+
+    def test_resubmitting_child_resubmits_parent_once(self):
+        parent = SubmissionFactory(phase=self.phase, owner=self.participant, status=Submission.FINISHED, has_children=True, task=None)
+        child = SubmissionFactory(phase=self.phase, owner=self.participant, status=Submission.FINISHED, parent=parent, data=parent.data)
+        self.client.force_login(self.creator)
+        with mock.patch("competitions.tasks.run_submission"):
+            resp = self.resubmit(child)
+        assert resp.status_code == 200, resp.data
+        assert Submission.objects.get(pk=resp.data['id']).resubmitted_from == parent
+        with mock.patch("competitions.tasks.run_submission") as run_submission_mock:
+            resp = self.resubmit_many([parent, child])
+        assert resp.data['count'] == 1
+        run_submission_mock.assert_called_once()
+
+    def test_resubmissions_do_not_count_towards_submission_limit(self):
+        self.phase.has_max_submissions = True
+        self.phase.max_submissions_per_person = 1
+        self.phase.save()
+        self.client.force_login(self.creator)
+        with mock.patch("competitions.tasks.run_submission"):
+            assert self.resubmit(self.submission).status_code == 200
+        can_submit, _ = self.phase.can_user_make_submissions(self.participant)
+        assert not can_submit  # the original submission still counts
+        self.submission.status = Submission.FAILED
+        self.submission.save()
+        can_submit, _ = self.phase.can_user_make_submissions(self.participant)
+        assert can_submit
