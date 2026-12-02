@@ -7,7 +7,7 @@ from api.serializers.datasets import DataDetailSerializer, DataSimpleSerializer
 from competitions.models import PhaseTaskInstance, Phase
 from datasets.models import Data
 from tasks.models import Task, Solution
-from competitions.models import Competition, CompetitionCreationTaskStatus, CompetitionDump
+from competitions.models import CompetitionCreationTaskStatus, CompetitionDump
 
 logger = logging.getLogger(__name__)
 
@@ -137,12 +137,8 @@ class TaskDetailSerializer(WritableNestedModelSerializer):
         return getattr(instance, 'validated', False)
 
     def get_competitions(self, instance):
-
-        # Fech competitions which hase phases with this task
-        # competitions = Phase.objects.filter(tasks__in=[instance.pk]).values('competition')
-        competitions = Competition.objects.filter(phases__tasks__in=[instance.pk]).values("id", "title").distinct()
-
-        return competitions
+        # Competitions using this task that the user can see, computed by the view
+        return self.context['task_competitions'][instance.pk]
 
     def get_shared_with(self, instance):
         # Fetch the users with whom the task is shared
@@ -163,6 +159,7 @@ class TaskListSerializer(serializers.ModelSerializer):
     created_by = serializers.CharField(source='created_by.username', read_only=True)
     owner_display_name = serializers.SerializerMethodField()
     is_used_in_competitions = serializers.SerializerMethodField()
+    competitions = serializers.SerializerMethodField()
     can_edit = serializers.SerializerMethodField()
 
     class Meta:
@@ -181,15 +178,17 @@ class TaskListSerializer(serializers.ModelSerializer):
             'value',
             'is_public',
             'is_used_in_competitions',
+            'competitions',
             'can_edit',
         )
 
     def get_is_used_in_competitions(self, instance):
+        # True even when the competitions are not visible to the user, e.g. before deleting the task
+        return instance.pk in self.context['used_task_ids']
 
-        # Count competitions that are using this task
-        num_competitions = Competition.objects.filter(phases__tasks__in=[instance.pk]).distinct().count()
-
-        return num_competitions > 0
+    def get_competitions(self, instance):
+        # Competitions using this task that the user can see, computed by the view
+        return self.context['task_competitions'][instance.pk]
 
     def get_shared_with(self, instance):
         return self.context['shared_with'][instance.pk]
