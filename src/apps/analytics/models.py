@@ -63,6 +63,8 @@ class OrphanFilesJob(models.Model):
         PENDING = "PENDING", "Pending"
         STARTED = "STARTED", "Started"
         PROGRESS = "PROGRESS", "In progress"
+        CANCELLING = "CANCELLING", "Cancelling"
+        CANCELLED = "CANCELLED", "Cancelled"
         SUCCESS = "SUCCESS", "Success"
         FAILURE = "FAILURE", "Failure"
         REVOKED = "REVOKED", "Revoked"
@@ -92,6 +94,7 @@ class OrphanFilesJob(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
+    cancel_requested_at = models.DateTimeField(null=True, blank=True)
 
     result = models.JSONField(null=True, blank=True)
     error = models.TextField(blank=True, default="")
@@ -106,6 +109,7 @@ class OrphanFilesJob(models.Model):
                     "PENDING",
                     "STARTED",
                     "PROGRESS",
+                    "CANCELLING",
                 ]),
                 name="unique_active_orphan_files_job",
             ),

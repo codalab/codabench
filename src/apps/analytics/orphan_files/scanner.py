@@ -24,12 +24,7 @@ class ScanResult:
     scanned_size: int = 0
 
 
-def scan_orphan_files(
-    grace_period_days=7,
-    page_size=1000,
-    heartbeat=None,
-    prefix=None,
-):
+def scan_orphan_files(grace_period_days=7, page_size=1000, heartbeat=None, prefix=None):
     """
     Compare PostgreSQL FileField references with S3 objects.
 
@@ -43,29 +38,39 @@ def scan_orphan_files(
     Unreferenced objects younger than the grace period are
     reported separately, not considered eligible for deletion.
     """
+
     if grace_period_days < 0:
         raise ValueError("grace_period_days must be >= 0")
+
+    if heartbeat is not None:
+        heartbeat()
 
     allowed_prefixes = get_scan_prefixes_by_bucket(prefix)
 
     references = collect_file_references(
         prefix=prefix,
+        heartbeat=heartbeat,
     )
 
-    remaining = {
-        bucket: {
-            key
-            for key in keys
+    remaining = {}
+
+    for bucket, keys in references.items():
+
+        if bucket not in allowed_prefixes:
+            continue
+
+        remaining[bucket] = set()
+
+        for key in keys:
+
+            if heartbeat is not None:
+                heartbeat()
+
             if any(
                 key.startswith(allowed_prefix)
-                for allowed_prefix in allowed_prefixes.get(
-                    bucket, ()
-                )
-            )
-        }
-        for bucket, keys in references.items()
-        if bucket in allowed_prefixes
-    }
+                for allowed_prefix in allowed_prefixes[bucket]
+            ):
+                remaining[bucket].add(key)
 
     cutoff = timezone.now() - timedelta(
         days=grace_period_days
@@ -102,6 +107,13 @@ def scan_orphan_files(
             result.orphaned.append(obj)
 
     for bucket, keys in remaining.items():
+
+        if heartbeat is not None:
+            heartbeat()
+
         result.missing[bucket].update(keys)
+
+    if heartbeat is not None:
+        heartbeat()
 
     return result
