@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 from django.shortcuts import get_object_or_404
 
 from django.db.models import Q, Count, F
+from rest_framework.pagination import PageNumberPagination
 from django.contrib.auth import get_user_model
 from django.http import Http404
 from analytics.orphan_files.persistence import get_current_scan_result
@@ -309,6 +310,12 @@ ELIGIBLE_CANDIDATE_STATUSES = (
 )
 
 
+class OrphanFilesScanPagination(PageNumberPagination):
+    page_size = 20
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
+
 def get_active_orphan_job():
     return OrphanFilesJob.objects.filter(
         status__in=ACTIVE_ORPHAN_JOB_STATUSES,
@@ -357,6 +364,42 @@ def serialize_orphan_job(job, include_result=True):
             response["result"] = get_current_scan_result(job)
         else:
             response["result"] = job.result
+
+    return response
+
+
+def serialize_orphan_scan_summary(scan, latest_scan_id=None):
+    """
+    Return lightweight metadata for the scan history.
+
+    No S3 requests and no candidate previews are generated.
+    """
+
+    response = serialize_orphan_job(
+        scan,
+        include_result=False,
+    )
+
+    summary = (scan.result or {}).get("summary", {})
+
+    response.update({
+        "id": scan.pk,
+        "scanned_count": summary.get("scanned_count", 0),
+        "scanned_size": summary.get("scanned_size", 0),
+        "original_orphaned_count": summary.get(
+            "orphaned_count", 0
+        ),
+        "original_orphaned_size": summary.get(
+            "orphaned_size", 0
+        ),
+        "remaining_orphaned_count": scan.remaining_orphaned_count,
+        "missing_count": summary.get("missing_count", 0),
+        "is_latest": scan.pk == latest_scan_id,
+        "can_cleanup": (
+            scan.status == OrphanFilesJob.Status.SUCCESS
+            and scan.remaining_orphaned_count > 0
+        ),
+    })
 
     return response
 
@@ -448,7 +491,106 @@ def current_orphan_files_job(request):
     )
 
 
-@api_view(["POST"])
+def list_orphan_files_scans(request):
+    """
+    Return paginated successful orphan files scans.
+
+    Supported filters:
+      - prefix omitted: all successful scans
+      - prefix=all: global scans only
+      - prefix=<managed prefix>: scans of that file type
+
+    No S3 requests are performed.
+    """
+
+    if not request.user.is_superuser:
+        raise PermissionDenied(detail="Admin only")
+
+    prefix = request.query_params.get("prefix")
+    ordering = request.query_params.get(
+        "ordering",
+        "-created_at",
+    )
+
+    if prefix not in (None, "", "all"):
+
+        if prefix not in get_allowed_prefixes():
+            return Response(
+                {"detail": "Invalid storage prefix"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    if ordering not in (
+        "created_at",
+        "-created_at",
+    ):
+        return Response(
+            {"detail": "Invalid ordering"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    latest_scan = get_latest_orphan_scan()
+
+    latest_scan_id = (
+        latest_scan.pk
+        if latest_scan is not None
+        else None
+    )
+
+    scans = OrphanFilesJob.objects.filter(
+        job_type=OrphanFilesJob.JobType.SCAN,
+        status=OrphanFilesJob.Status.SUCCESS,
+        result__isnull=False,
+    )
+
+    if prefix == "all":
+
+        scans = scans.filter(
+            prefix__isnull=True,
+        )
+
+    elif prefix:
+
+        scans = scans.filter(
+            prefix=prefix,
+        )
+
+    scans = scans.annotate(
+        remaining_orphaned_count=Count(
+            "candidates",
+            filter=Q(
+                candidates__status__in=(
+                    ELIGIBLE_CANDIDATE_STATUSES
+                )
+            ),
+        ),
+    )
+
+    scans = scans.order_by(
+        ordering,
+        "-pk" if ordering == "-created_at" else "pk",
+    )
+
+    paginator = OrphanFilesScanPagination()
+
+    page = paginator.paginate_queryset(
+        scans,
+        request,
+    )
+
+    results = [
+        serialize_orphan_scan_summary(
+            scan,
+            latest_scan_id=latest_scan_id,
+        )
+        for scan in page
+    ]
+
+    return paginator.get_paginated_response(
+        results,
+    )
+
+
 def start_orphan_files_scan(request):
     """
     Create a persistent scan job before dispatching Celery.
@@ -522,11 +664,30 @@ def start_orphan_files_scan(request):
     )
 
 
+@api_view(["GET", "POST"])
+def orphan_files_scans(request):
+    """
+    Manage orphan files scans.
+
+    GET: List successful scans with pagination and filters.
+    POST: Create and dispatch a new scan.
+    """
+
+    if request.method == "GET":
+        return list_orphan_files_scans(request)
+
+    return start_orphan_files_scan(request)
+
+
 @api_view(["GET"])
 def orphan_files_scan_status(request, task_id):
     """
-    Return the persistent scan status.
+    Return the persistent scan status and its current report.
+
+    Historical successful scans can be loaded independently
+    from the latest scan.
     """
+
     if not request.user.is_superuser:
         raise PermissionDenied(detail="Admin only")
 
@@ -536,8 +697,29 @@ def orphan_files_scan_status(request, task_id):
         job_type=OrphanFilesJob.JobType.SCAN,
     )
 
+    response = serialize_orphan_job(job)
+
+    latest_scan = get_latest_orphan_scan()
+
+    is_latest = (
+        latest_scan is not None
+        and latest_scan.pk == job.pk
+    )
+
+    result = response.get("result") or {}
+    summary = result.get("summary") or {}
+
+    response["id"] = job.pk
+
+    response["is_latest"] = is_latest
+
+    response["can_cleanup"] = (
+        job.status == OrphanFilesJob.Status.SUCCESS
+        and summary.get("orphaned_count", 0) > 0
+    )
+
     return Response(
-        serialize_orphan_job(job),
+        response,
         status=status.HTTP_200_OK,
     )
 
@@ -666,15 +848,6 @@ def start_orphan_files_cleanup(request):
                     status=status.HTTP_409_CONFLICT,
                 )
 
-            latest_scan = get_latest_orphan_scan()
-
-            if latest_scan is None or latest_scan.pk != scan.pk:
-                return Response(
-                    {"detail": "A newer scan exists. Reload the page."},
-                    status=status.HTTP_409_CONFLICT,
-                )
-
-            # Determine the effective cleanup scope.
             if mode == "prefix":
 
                 if (

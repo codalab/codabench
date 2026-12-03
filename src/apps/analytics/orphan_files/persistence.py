@@ -50,11 +50,14 @@ def get_current_scan_result(scan_job):
 
     No S3 request is performed.
     """
+
     if not scan_job.result:
         return None
 
     result = dict(scan_job.result)
-    summary = dict(result["summary"])
+
+    original_summary = dict(result["summary"])
+    summary = dict(original_summary)
 
     candidates = scan_job.candidates.filter(
         status__in=[
@@ -102,7 +105,10 @@ def get_current_scan_result(scan_job):
     preview_limit = result.get("preview_limit", 100)
 
     result["prefix"] = scan_job.prefix
+
+    result["original_summary"] = original_summary
     result["summary"] = summary
+
     result["orphaned_by_prefix"] = orphaned_by_prefix
 
     result["orphaned_preview"] = [
