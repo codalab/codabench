@@ -1,7 +1,7 @@
 <management>
     <!--Todo: ultimately decide whether this belongs on tasks:management or dataset:management
             Is currently at both locations-->
-    <div class="ui top attached tabular menu">
+    <div class="ui top attached tabular menu" ref="tabs_menu">
         <div class="active item" data-tab="submissions">Submissions</div>
         <div class="item" data-tab="datasets">Datasets and programs</div>
         <div class="item" data-tab="tasks">Tasks</div>
@@ -32,6 +32,14 @@
 
         self.on('mount', () => {
             $('.ui.menu .item', self.root).tab()
+
+            // Open a tab from the URL, e.g. /tasks/?tab=tasks
+            // Why task and competition: they are read by <task-management>, so the Tasks tab must be shown
+            let params = new URLSearchParams(window.location.search)
+            let tab = params.get('tab') || ((params.has('task') || params.has('competition')) ? 'tasks' : null)
+            if (tab) {
+                $(self.refs.tabs_menu).children('.item').tab('change tab', tab)
+            }
         })
     </script>
 

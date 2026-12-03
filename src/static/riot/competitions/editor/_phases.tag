@@ -23,6 +23,10 @@
                             { phase.name }
                             <span if="{ phase.is_parallel }" class="ui tiny teal label">Parallel</span>
                             <span if="{ phase.is_locked_phase }" class="ui tiny orange label">Locked Phase</span>
+                            <div class="phase-tasks" if="{ !_.isEmpty(phase.tasks) }">
+                                Tasks:
+                                <span each="{ task, task_index in phase.tasks }"><span if="{ task_index > 0 }">, </span><a if="{ task.id }" href="{ URLS.TASK_DETAIL(task.id) }" target="_blank" data-tooltip="Open task #{ task.id }" data-inverted="">{ task.name }</a><span if="{ !task.id }">{ task.name }</span></span>
+                            </div>
                         </td>
                         <td class="right aligned">
                             <a class="chevron">
@@ -126,6 +130,11 @@
                     <select name="tasks" id="tasks" class="ui search selection dropdown" ref="multiselect"
                             multiple="multiple">
                     </select>
+                    <!-- Links to the tasks, opened in a new tab so the phase being edited is kept -->
+                    <div class="phase-task-links" if="{ phase_tasks.length > 0 }">
+                        Open:
+                        <span each="{ task, task_index in phase_tasks }"><span if="{ task_index > 0 }"> · </span><a if="{ task.id }" href="{ URLS.TASK_DETAIL(task.id) }" target="_blank">{ task.name } <i class="external alternate icon"></i></a><span if="{ !task.id }">{ task.name }</span></span>
+                    </div>
                 </div>
                 <!--  BB Adding public_data and starting_kit dropdowns  -->
                 <div class="fluid field" ref="public_data_select_container" id="public_data_select_container">
@@ -261,8 +270,12 @@
             </form>
         </div>
         <div class="actions">
-            <a href="{ URLS.TASK_MANAGEMENT }" class="ui inverted green button" target="_blank">
-                <i class="logout icon"></i>Manage Tasks / Datasets
+            <!-- A new competition has no id yet, so its tasks cannot be listed -->
+            <a if="{ competition_id }" href="{ URLS.TASK_MANAGEMENT }?competition={ competition_id }" class="ui inverted green button" target="_blank">
+                <i class="logout icon"></i>Manage this competition's tasks
+            </a>
+            <a if="{ !competition_id }" href="{ URLS.TASK_MANAGEMENT }?tab=tasks" class="ui inverted green button" target="_blank">
+                <i class="logout icon"></i>Manage Tasks
             </a>
             <div class="ui button" onclick="{ close_modal }">Cancel</div>
             <div selenium="save2" class="ui button primary { disabled: !form_is_valid }" onclick="{ save }">Save</div>
@@ -282,6 +295,9 @@
         self.phase_public_data = []
         self.phase_starting_kit = []
         self.selected_phase_index = undefined
+        self.competition_id = undefined
+        // Task ids of the dropdown search results, by task key. Why: the dropdown only gives the key of an added task
+        self.task_ids_by_key = {}
         self.warnings = []
 
         self.one("mount", function () {
@@ -311,9 +327,12 @@
             // semantic multiselect
             $(self.refs.multiselect).dropdown({
                 apiSettings: {
-                    url: `${URLS.API}tasks/?public=true&search={query}`,
+                    url: `${URLS.API}tasks/?public=true&collaborations=true&search={query}`,
                     cache: false,
                     onResponse: (data) => {
+                        _.forEach(data.results, task => {
+                            self.task_ids_by_key[task.key] = task.id
+                        })
                         return {success: true, results: _.values(data.results)}
                     },
                 },
@@ -376,7 +395,7 @@
                 return task.value === key
             })
             if (index === -1) {
-                let task = {name: text, value: key, selected: true}
+                let task = {name: text, value: key, selected: true, id: self.task_ids_by_key[key]}
                     self.phase_tasks.push(task)
             }
             self.form_updated()
@@ -908,6 +927,7 @@
          Events
         ---------------------------------------------------------------------*/
         CODALAB.events.on('competition_loaded', function (competition) {
+            self.competition_id = competition.id
             self.phases = competition.phases
             self.form_updated()
         })
@@ -915,6 +935,13 @@
     <style type="text/stylus">
         .chevron, .icon-button
             cursor pointer
+        .phase-tasks
+            font-size 0.85em
+            color rgba(0,0,0,0.6)
+            margin-top 4px
+        .phase-task-links
+            margin-top 6px
+            font-size 0.9em
         .dropdown-item-description
             font-size 0.85em
             color rgba(0,0,0,0.5)
