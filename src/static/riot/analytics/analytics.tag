@@ -191,7 +191,7 @@
                 <button
                     type="button"
                     class="ui button {loading: orphan_scan_importing}"
-                    onclick={loadLastOrphanScan}
+                    onclick={openOrphanScanHistory}
                     disabled={
                         orphan_cancel_pending ||
                         orphan_jobs_loading ||
@@ -199,13 +199,47 @@
                         orphan_jobs_error ||
                         orphan_scan_importing ||
                         orphan_scan_running ||
-                        orphan_cleanup_running ||
-                        !orphan_last_scan
+                        orphan_cleanup_running
                     }>
                     <i class="history icon"></i>
-                    Load last scan
+                    Load scan
                 </button>
             </div>
+    <div class="ui segment" if={orphan_history_open}>
+        <h3>Scan history</h3>
+        <div class="ui form">
+            <div class="two fields">
+                <div class="field"><label>File type</label>
+                    <select onchange={changeOrphanHistoryPrefix} disabled={orphan_history_loading || orphan_scan_importing}>
+                        <option value="" selected={!orphan_history_prefix}>All scans</option>
+                        <option value="all" selected={orphan_history_prefix === "all"}>Global scans</option>
+                        <option each={prefix in orphan_allowed_prefixes} value={prefix} selected={prefix === orphan_history_prefix}>{prefix}</option>
+                    </select>
+                </div>
+                <div class="field"><label>Order</label>
+                    <select onchange={changeOrphanHistoryOrder} disabled={orphan_history_loading || orphan_scan_importing}>
+                        <option value="-created_at" selected={orphan_history_order === "-created_at"}>Newest first</option>
+                        <option value="created_at" selected={orphan_history_order === "created_at"}>Oldest first</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div if={orphan_history_loading} class="ui info message">Loading scans...</div>
+        <div if={orphan_history_error} class="ui negative message">{orphan_history_error}</div>
+        <div if={!orphan_history_loading && !orphan_history_error && !orphan_history_rows.length}>No successful scans found.</div>
+        <table class="ui compact celled table" if={orphan_history_rows.length}>
+            <thead><tr><th>ID</th><th>Created</th><th>Scope</th><th>Grace (days)</th><th>Initially orphaned</th><th>Remaining</th><th>Action</th></tr></thead>
+            <tbody><tr each={scan in orphan_history_rows} class="{active: scan.task_id === orphan_scan_task_id}">
+                <td>{scan.id}</td><td>{formatOrphanHistoryDate(scan.created_at)}</td><td>{scan.prefix || "All file types"}</td>
+                <td>{scan.grace_period_days}</td><td>{scan.original_orphaned_count}</td><td>{scan.remaining_orphaned_count}</td>
+                <td><button type="button" class="ui small primary button" data-task-id={scan.task_id} onclick={loadOrphanScan} disabled={orphanActionsBlocked() || orphan_history_loading}>Load</button></td>
+            </tr></tbody>
+        </table>
+        <button type="button" class="ui button" onclick={previousOrphanHistoryPage} disabled={!orphan_history_previous || orphan_history_loading || orphan_scan_importing}>Previous</button>
+        Page {orphan_history_page} — {orphan_history_count} scans
+        <button type="button" class="ui button" onclick={nextOrphanHistoryPage} disabled={!orphan_history_next || orphan_history_loading || orphan_scan_importing}>Next</button>
+        <button type="button" class="ui button" onclick={closeOrphanScanHistory} disabled={orphan_scan_importing}>Close</button>
+    </div>
             <div if={orphan_scan_running} class="ui info message">
                 <i class="spinner loading icon"></i>
                 {orphan_scan_status === "CANCELLING" ? "Cancellation in progress..." : "Scan in progress..."}
@@ -259,7 +293,9 @@
             </div>
             <div if={orphan_scan_result}>
                 <h4 class="ui dividing header">Scan results</h4>
+                <div if={!orphan_scan_can_cleanup && orphan_scan_result.summary.orphaned_count > 0} class="ui warning message">Cleanup is not available for this scan.</div>
                 <p>
+                    <strong>Initially orphaned:</strong> {orphan_scan_result.original_summary ? orphan_scan_result.original_summary.orphaned_count : "-"}<br>
                     <strong>Scope:</strong> {orphan_scan_result_prefix || "All file types"}<br>
                     <strong>Generated:</strong>
                     {pretty_date(orphan_scan_result.generated_at)}
@@ -281,7 +317,7 @@
                         <div class="value">
                             {orphan_scan_result.summary.orphaned_count}
                         </div>
-                        <div class="label">Orphaned</div>
+                        <div class="label">Remaining candidates</div>
                     </div>
                     <div class="statistic">
                         <div class="value">
@@ -310,13 +346,13 @@
                     <div class="ui form">
                         <div class="field">
                             <label>Cleanup file type</label>
-                            <select class="ui dropdown" onchange={onOrphanCleanupPrefixChange} disabled={orphanActionsBlocked()}>
+                            <select class="ui dropdown" onchange={onOrphanCleanupPrefixChange} disabled={!orphan_scan_can_cleanup || orphanActionsBlocked()}>
                                 <option value="" selected={!orphan_cleanup_prefix}>Select file type</option>
                                 <option each={prefix in getOrphanCleanupPrefixes()} value={prefix} selected={prefix === orphan_cleanup_prefix}>{prefix}</option>
                             </select>
                         </div>
                         <button type="button" class="ui red button" onclick={startPrefixOrphanCleanup}
-                            disabled={orphanActionsBlocked() || !orphan_cleanup_prefix}>
+                            disabled={!orphan_scan_can_cleanup || orphanActionsBlocked() || !orphan_cleanup_prefix}>
                             <i class="trash icon"></i> Delete by prefix
                         </button>
                     </div>
@@ -327,7 +363,7 @@
                                 type="checkbox"
                                 checked={orphan_all_preview_selected}
                                 onchange={toggleAllOrphanSelection}
-                                disabled={orphan_cleanup_running || orphan_scan_running}
+                                disabled={!orphan_scan_can_cleanup || orphan_cleanup_running || orphan_scan_running}
                             >
                             <label>Select all displayed</label>
                         </div>
@@ -339,6 +375,7 @@
                             class="ui orange button {loading: orphan_cleanup_running}"
                             onclick={startSelectedOrphanCleanup}
                             disabled={
+                                !orphan_scan_can_cleanup ||
                                 orphan_cancel_pending ||
                         orphan_jobs_loading ||
                                 orphan_jobs_error ||
@@ -356,6 +393,7 @@
                             class="ui red button {loading: orphan_cleanup_running}"
                             onclick={startAllOrphanCleanup}
                             disabled={
+                                !orphan_scan_can_cleanup ||
                                 orphan_cancel_pending ||
                         orphan_jobs_loading ||
                                 orphan_jobs_error ||
@@ -387,7 +425,7 @@
                                         onchange={toggleOrphanSelection}
                                         data-bucket={file.bucket}
                                         data-key={file.key}
-                                        disabled={orphan_cleanup_running || orphan_scan_running}
+                                        disabled={!orphan_scan_can_cleanup || orphan_cleanup_running || orphan_scan_running}
                                     >
                                 </td>
                                 <td>{file.bucket}</td>
@@ -432,6 +470,17 @@
         self.orphan_jobs_polling = false;
         self.orphan_last_scan = null;
         self.orphan_scan_importing = false;
+        self.orphan_scan_can_cleanup = false;
+        self.orphan_history_open = false;
+        self.orphan_history_loading = false;
+        self.orphan_history_error = null;
+        self.orphan_history_rows = [];
+        self.orphan_history_page = 1;
+        self.orphan_history_count = 0;
+        self.orphan_history_next = false;
+        self.orphan_history_previous = false;
+        self.orphan_history_prefix = "";
+        self.orphan_history_order = "-created_at";
         /****** Orphan files cleanup *****/
         self.orphan_selected_objects = {};
         self.orphan_selected_count = 0;
@@ -795,6 +844,7 @@
         };
         self.setOrphanScanResult = function(data) {
             self.orphan_scan_result = data.result;
+            self.orphan_scan_can_cleanup = data.can_cleanup === true;
             self.orphan_scan_result_prefix = data.prefix || null;
             self.orphan_cleanup_prefix = self.orphan_scan_result_prefix;
         };
@@ -845,6 +895,7 @@
             }
             self.clearOrphanJobsTimer();
             self.clearOrphanScanTimer();
+            self.orphan_history_open = false;
             self.orphan_scan_running = true;
             self.orphan_scan_status = "PENDING";
             self.orphan_scan_error = null;
@@ -1036,6 +1087,7 @@
         self.restoreOrphanJobs = function() {
             if (
                 self.orphan_scan_destroyed ||
+                (self.orphan_jobs_loading && !!self.orphan_scan_result) ||
                 self.orphan_jobs_polling ||
                 self.orphan_scan_importing ||
                 self.orphan_scan_running ||
@@ -1065,34 +1117,18 @@
                     self.orphan_last_cleanup_id = lastCleanup ? lastCleanup.task_id : null;
                     const job = data.active_job;
                     if (!job) {
-                        if (
-                            self.orphan_scan_result &&
-                            (
-                                !self.orphan_last_scan ||
-                                self.orphan_scan_task_id !==
-                                    self.orphan_last_scan.task_id
-                            )
-                        ) {
-                            self.orphan_scan_result = null;
-                            self.orphan_scan_task_id = null;
-                            self.orphan_scan_status = null;
-                            self.resetOrphanSelection();
-                            toastr.info(
-                                "Scan results are no longer current. Load the last scan."
-                            );
-                        }
-                        if (self.orphan_scan_result && lastCleanup &&
-                            lastCleanup.task_id !== previousCleanup &&
-                            lastCleanup.task_id !== self.orphan_cleanup_task_id &&
-                            lastCleanup.source_scan_task_id === self.orphan_scan_task_id) {
-                            self.orphan_scan_result = null;
-                            self.orphan_scan_task_id = null;
-                            self.orphan_scan_status = null;
-                            self.resetOrphanSelection();
-                            toastr.info("Scan results changed. Load the last scan.");
+                        if (self.orphan_scan_result) {
+                            if (!self.orphan_scan_can_cleanup) self.resetOrphanSelection();
+                            if (lastCleanup && lastCleanup.task_id !== previousCleanup &&
+                                lastCleanup.task_id !== self.orphan_cleanup_task_id &&
+                                lastCleanup.source_scan_task_id === self.orphan_scan_task_id) {
+                                self.orphan_scan_can_cleanup = false;
+                                self.refreshOrphanScanResult();
+                            }
                         }
                         return;
                     }
+                    self.orphan_history_open = false;
                     self.orphan_grace_period = job.grace_period_days;
                     self.orphan_grace_unit = "days";
                     self.orphan_scan_error = null;
@@ -1145,63 +1181,99 @@
                     self.update();
                     if (
                         !self.orphan_scan_running &&
-                        !self.orphan_cleanup_running
+                        !self.orphan_cleanup_running && !self.orphan_jobs_loading
                     ) {
                         self.scheduleOrphanJobsPoll();
                     }
                 });
         };
-        self.loadLastOrphanScan = function(event) {
-            if (event) {
-                event.preventDefault();
-            }
-            if (
-                self.orphan_scan_destroyed ||
-                self.orphan_cancel_pending ||
-                self.orphan_jobs_loading ||
-                self.orphan_jobs_polling ||
-                self.orphan_jobs_error ||
-                self.orphan_scan_importing ||
-                self.orphan_scan_running ||
-                self.orphan_cleanup_running ||
-                !self.orphan_last_scan
-            ) {
-                return;
-            }
-            const scan = self.orphan_last_scan;
-            self.clearOrphanJobsTimer();
-            self.orphan_scan_importing = true;
-            self.orphan_scan_result = null;
-            self.orphan_scan_error = null;
-            self.orphan_scan_status = null;
-            self.orphan_scan_task_id = null;
-            self.orphan_cleanup_result = null;
-            self.orphan_cleanup_error = null;
-            self.orphan_cleanup_status = null;
-            self.orphan_cleanup_task_id = null;
-            self.resetOrphanSelection();
+        self.formatOrphanHistoryDate = function(value) {
+            return value ? luxon.DateTime.fromISO(value).toLocaleString(luxon.DateTime.DATETIME_SHORT) : "-";
+        };
+        self.openOrphanScanHistory = function() {
+            if (self.orphanActionsBlocked()) return;
+            self.orphan_history_open = true;
+            self.fetchOrphanScanHistory(1);
+        };
+        self.closeOrphanScanHistory = function() {
+            self.orphan_history_open = false;
             self.update();
-            CODALAB.api.get_orphan_files_scan_status(scan.task_id)
+        };
+        self.changeOrphanHistoryPrefix = function(event) {
+            self.orphan_history_prefix = event.target.value;
+            self.fetchOrphanScanHistory(1);
+        };
+        self.changeOrphanHistoryOrder = function(event) {
+            self.orphan_history_order = event.target.value;
+            self.fetchOrphanScanHistory(1);
+        };
+        self.previousOrphanHistoryPage = function() {
+            if (self.orphan_history_previous) self.fetchOrphanScanHistory(self.orphan_history_page - 1);
+        };
+        self.nextOrphanHistoryPage = function() {
+            if (self.orphan_history_next) self.fetchOrphanScanHistory(self.orphan_history_page + 1);
+        };
+        self.fetchOrphanScanHistory = function(page) {
+            if (self.orphan_history_loading || self.orphan_scan_destroyed) return;
+            self.orphan_history_loading = true;
+            self.orphan_history_error = null;
+            self.orphan_history_rows = [];
+            self.orphan_history_next = false;
+            self.orphan_history_previous = false;
+            self.update();
+            const filters = {page: page, page_size: 20, ordering: self.orphan_history_order};
+            if (self.orphan_history_prefix) filters.prefix = self.orphan_history_prefix;
+            CODALAB.api.get_orphan_files_scans(filters)
                 .done(function(data) {
                     if (self.orphan_scan_destroyed) return;
-                    if (data.status !== "SUCCESS" || !data.result) {
-                        self.orphan_scan_error =
-                            "The last scan is no longer available.";
-                        return;
-                    }
-                    self.orphan_scan_task_id = scan.task_id;
-                    self.orphan_scan_status = data.status;
-                    self.setOrphanScanResult(data);
-                    self.orphan_scan_prefix = data.prefix || null;
-                    self.orphan_grace_period = scan.grace_period_days;
-                    self.orphan_grace_unit = "days";
-                    toastr.success("Last scan loaded successfully.");
+                    self.orphan_history_rows = data.results || [];
+                    self.orphan_history_count = data.count;
+                    self.orphan_history_page = page;
+                    self.orphan_history_next = !!data.next;
+                    self.orphan_history_previous = !!data.previous;
                 })
                 .fail(function(xhr) {
                     if (self.orphan_scan_destroyed) return;
-                    self.orphan_scan_error =
-                        (xhr.responseJSON && xhr.responseJSON.detail) ||
-                        "Could not load the last scan.";
+                    self.orphan_history_error = (xhr.responseJSON && xhr.responseJSON.detail) || "Could not load scan history.";
+                })
+                .always(function() {
+                    self.orphan_history_loading = false;
+                    if (!self.orphan_scan_destroyed) self.update();
+                });
+        };
+        self.loadOrphanScan = function(event) {
+            if (self.orphanActionsBlocked() || self.orphan_history_loading) return;
+            const taskId = event.currentTarget.getAttribute("data-task-id");
+            if (!taskId) return;
+            self.clearOrphanJobsTimer();
+            self.orphan_scan_importing = true;
+            self.orphan_scan_error = null;
+            self.orphan_history_error = null;
+            self.update();
+            CODALAB.api.get_orphan_files_scan_status(taskId)
+                .done(function(data) {
+                    if (self.orphan_scan_destroyed) return;
+                    if (data.status !== "SUCCESS" || !data.result) {
+                        self.orphan_history_error = "This scan is no longer available.";
+                        return;
+                    }
+                    self.orphan_scan_task_id = taskId;
+                    self.orphan_scan_status = data.status;
+                    self.setOrphanScanResult(data);
+                    self.orphan_scan_prefix = data.prefix || null;
+                    self.orphan_grace_period = data.grace_period_days;
+                    self.orphan_grace_unit = "days";
+                    self.orphan_cleanup_result = null;
+                    self.orphan_cleanup_error = null;
+                    self.orphan_cleanup_status = null;
+                    self.orphan_cleanup_task_id = null;
+                    self.resetOrphanSelection();
+                    self.orphan_history_open = false;
+                    toastr.success("Scan loaded successfully.");
+                })
+                .fail(function(xhr) {
+                    if (self.orphan_scan_destroyed) return;
+                    self.orphan_history_error = (xhr.responseJSON && xhr.responseJSON.detail) || "Could not load scan.";
                 })
                 .always(function() {
                     if (self.orphan_scan_destroyed) return;
@@ -1242,6 +1314,7 @@
                 self.orphan_scan_importing ||
                 self.orphan_cleanup_running ||
                 self.orphan_scan_running ||
+                !self.orphan_scan_can_cleanup ||
                 !self.orphan_scan_result ||
                 !self.orphan_scan_task_id
             ) {
