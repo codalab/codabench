@@ -4,13 +4,15 @@ services:
     build: 
       context: .
       dockerfile: packaging/container/Containerfile.develop
-    image: django_site-worker
+    image: django_site-worker_dev
   builder:
     platform: ${PLATFORM}
+    image: builder_dev
     build:
       context: .
       dockerfile: packaging/container/Containerfile.builder
   rabbit:
+    image: rabbit_dev
     platform: ${PLATFORM}
     build:
       context: .
@@ -19,9 +21,10 @@ services:
         - WORKER_CONNECTION_TIMEOUT=${WORKER_CONNECTION_TIMEOUT}
   site_worker:
     platform: ${PLATFORM}
-    image: django_site-worker
+    image: django_site-worker_dev
   compute_worker:
     platform: ${PLATFORM}
+    image: compute_worker_dev
     build:
       context: .
       dockerfile: packaging/container/Containerfile.compute_worker
