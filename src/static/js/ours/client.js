@@ -395,14 +395,18 @@ CODALAB.api = {
     get_users_usage: (filters) => {
         return CODALAB.api.request('GET', `${URLS.API}analytics/users_usage/`, filters);
     },
+    get_orphan_files_scans: (filters = {}) => {
+        return CODALAB.api.request('GET', `${URLS.API}analytics/orphan-files/scans/`, filters);
+    },
     start_orphan_files_scan: (grace_period_days = 7, prefix = null) => {
-        return CODALAB.api.request('POST', `${URLS.API}analytics/orphan-files/scan/`, {
-            grace_period_days: grace_period_days,
-            prefix: prefix
-        });
+        return CODALAB.api.request('POST',`${URLS.API}analytics/orphan-files/scans/`,{
+                grace_period_days: grace_period_days,
+                prefix: prefix
+            }
+        );
     },
     get_orphan_files_scan_status: (task_id) => {
-        return CODALAB.api.request('GET', `${URLS.API}analytics/orphan-files/scan/${task_id}/`);
+        return CODALAB.api.request('GET',`${URLS.API}analytics/orphan-files/scans/${task_id}/`);
     },
     start_orphan_files_cleanup: (payload) => {
         return CODALAB.api.request('POST', `${URLS.API}analytics/orphan-files/cleanup/`, payload);
