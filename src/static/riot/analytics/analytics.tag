@@ -294,48 +294,70 @@
             <div if={orphan_scan_result}>
                 <h4 class="ui dividing header">Scan results</h4>
                 <div if={!orphan_scan_can_cleanup && orphan_scan_result.summary.orphaned_count > 0} class="ui warning message">Cleanup is not available for this scan.</div>
-                <p>
-                    <strong>Initially orphaned:</strong> {orphan_scan_result.original_summary ? orphan_scan_result.original_summary.orphaned_count : "-"}<br>
-                    <strong>Scope:</strong> {orphan_scan_result_prefix || "All file types"}<br>
-                    <strong>Generated:</strong>
-                    {pretty_date(orphan_scan_result.generated_at)}
-                </p>
-                <div class="ui small statistics">
-                    <div class="statistic">
-                        <div class="value">
-                            {orphan_scan_result.summary.scanned_count}
-                        </div>
-                        <div class="label">Scanned</div>
+                <p><strong>Scope:</strong> {orphan_scan_result_prefix || "All file types"} &nbsp; | &nbsp;
+                    <strong>Generated:</strong> {formatOrphanHistoryDate(orphan_scan_result.generated_at)} &nbsp; | &nbsp;
+                    <strong>Grace period:</strong> {orphan_scan_result.grace_period_days} days</p>
+                <div class="ui warning message" if={!orphan_scan_result.report_version || orphan_scan_result.report_version < 2}>
+                    Historical report: some metrics were not collected. Unavailable values are shown as N/A.
+                </div>
+                <div class="orphan-metric-grid">
+                    <div class="orphan-metric-card" each={metric in getOrphanOverview()}>
+                        <div class="orphan-metric-label">{metric.label}</div>
+                        <div class="orphan-metric-value">{metric.value}</div>
+                        <div class="orphan-metric-note">{metric.note}</div>
                     </div>
-                    <div class="statistic">
-                        <div class="value">
-                            {orphan_scan_result.summary.referenced_count}
-                        </div>
-                        <div class="label">Referenced</div>
+                </div>
+                <h4 class="ui dividing header">Storage composition at scan time</h4>
+                <div class="orphan-metric-bar" if={getOrphanOriginalSummary().scanned_size > 0}>
+                    <div each={part in getOrphanComposition()} class="{part.css}" style={part.style} title={part.label + ': ' + part.ratio}></div>
+                </div>
+                <div class="orphan-metric-legend">
+                    <span each={part in getOrphanComposition()}><i class="{part.css}"></i>{part.label}: {part.ratio}</span>
+                </div>
+                <table class="ui compact celled table">
+                    <thead><tr><th>Category</th><th class="right aligned">Objects</th><th class="right aligned">Size</th><th class="right aligned">Share of scanned bytes</th></tr></thead>
+                    <tbody><tr each={metric in getOrphanStatistics()}>
+                        <td>{metric.label}</td><td class="right aligned">{metric.count}</td><td class="right aligned">{metric.size}</td><td class="right aligned">{metric.ratio}</td>
+                    </tr></tbody>
+                </table>
+                <h4 class="ui dividing header">Storage by bucket</h4>
+                <p>Bucket usage is the last recorded Analytics measurement available at scan time, not live S3 usage.</p>
+                <div class="orphan-metric-table">
+                    <table class="ui compact celled table" if={getOrphanBreakdown('bucket').length}>
+                        <thead><tr><th>Bucket</th><th>Recorded usage</th><th>Measured at</th><th>Scanned objects</th><th>Scanned size</th><th>Initially orphaned</th><th>Remaining</th><th>Deleted</th></tr></thead>
+                        <tbody><tr each={metric in getOrphanBreakdown('bucket')}>
+                            <td>{metric.name}</td><td>{metric.usage}</td><td>{metric.measured}</td><td>{metric.scanned_count}</td><td>{metric.scanned_size}</td><td>{metric.initial}</td><td>{metric.remaining}</td><td>{metric.deleted}</td>
+                        </tr></tbody>
+                    </table>
+                    <p if={!getOrphanBreakdown('bucket').length}>Bucket metrics unavailable.</p>
+                </div>
+                <h4 class="ui dividing header">Storage by prefix</h4>
+                <div class="orphan-metric-table">
+                    <table class="ui compact celled table" if={getOrphanBreakdown('prefix').length}>
+                        <thead><tr><th>Prefix</th><th>Scanned objects</th><th>Scanned size</th><th>Initially orphaned</th><th>Remaining</th><th>Deleted</th></tr></thead>
+                        <tbody><tr each={metric in getOrphanBreakdown('prefix')}>
+                            <td>{metric.name}</td><td>{metric.scanned_count}</td><td>{metric.scanned_size}</td><td>{metric.initial}</td><td>{metric.remaining}</td><td>{metric.deleted}</td>
+                        </tr></tbody>
+                    </table>
+                    <p if={!getOrphanBreakdown('prefix').length}>Prefix metrics unavailable.</p>
+                </div>
+                <h4 class="ui dividing header">Cleanup progress</h4>
+                <p>Candidate outcomes for this scan only. Deleted sizes are logical object sizes, not physical space reclaimed. Other scans may have overlapping candidates.</p>
+                <div class="orphan-metric-grid">
+                    <div class="orphan-metric-card" each={metric in getOrphanCleanupMetrics()}>
+                        <div class="orphan-metric-label">{metric.label}</div><div class="orphan-metric-value">{metric.value}</div><div class="orphan-metric-note">{metric.note}</div>
                     </div>
-                    <div class="statistic">
-                        <div class="value">
-                            {orphan_scan_result.summary.orphaned_count}
-                        </div>
-                        <div class="label">Remaining candidates</div>
-                    </div>
-                    <div class="statistic">
-                        <div class="value">
-                            {orphan_scan_result.summary.recent_unreferenced_count}
-                        </div>
-                        <div class="label">Recent unreferenced</div>
-                    </div>
-                    <div class="statistic">
-                        <div class="value">
-                            {orphan_scan_result.summary.missing_count}
-                        </div>
-                        <div class="label">Missing</div>
+                </div>
+                <h4 class="ui dividing header">Scan performance</h4>
+                <div class="orphan-metric-grid">
+                    <div class="orphan-metric-card" each={metric in getOrphanPerformance()}>
+                        <div class="orphan-metric-label">{metric.label}</div><div class="orphan-metric-value">{metric.value}</div>
                     </div>
                 </div>
                 <h4 class="ui dividing header">Orphaned objects</h4>
                 <div if={orphan_scan_result.summary.orphaned_count === 0}
                     class="ui positive message">
-                    No orphaned files detected.
+                    No remaining cleanup candidates for this scan.
                 </div>
                 <div if={orphan_scan_result.summary.orphaned_count > 0}>
                     <p>
@@ -667,6 +689,90 @@
             chart.data.datasets[0].data = build_chart_data(data, day_resolution, false)
             chart.update()
         }
+        self.orphanMetricNumber = function(value, suffix) {
+            if (value == null || value === "" || !Number.isFinite(Number(value))) return "N/A";
+            return Number(value).toLocaleString(undefined, {maximumFractionDigits: 2}) + (suffix || "");
+        };
+        self.orphanMetricBytes = function(value) {
+            if (value == null || value === "" || !Number.isFinite(Number(value)) || Number(value) < 0) return "N/A";
+            const bytes = Number(value);
+            const units = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
+            const index = bytes < 1024 ? 0 : Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+            return self.orphanMetricNumber(bytes / Math.pow(1024, index)) + " " + units[index];
+        };
+        self.getOrphanOriginalSummary = function() {
+            return (self.orphan_scan_result || {}).original_summary || {};
+        };
+        self.orphanMetricRatio = function(value, total) {
+            return value == null || total == null || Number(total) <= 0 ? "N/A" : self.orphanMetricNumber(Number(value) / Number(total) * 100, "%");
+        };
+        self.getOrphanOverview = function() {
+            const report = self.orphan_scan_result || {};
+            const initial = self.getOrphanOriginalSummary();
+            const current = report.summary || {};
+            const usage = report.bucket_usage || {};
+            const cards = Object.keys(usage).sort().map(function(name) {
+                const row = usage[name] || {};
+                return {label: name + " — recorded usage", value: self.orphanMetricBytes(row.total_size), note: row.measured_at ? self.formatOrphanHistoryDate(row.measured_at) : "No recorded measurement"};
+            });
+            if (!cards.length) cards.push({label: "Recorded bucket usage", value: "N/A", note: "No recorded measurement"});
+            return cards.concat([
+                {label: "Scanned storage", value: self.orphanMetricBytes(current.scanned_size), note: self.orphanMetricNumber(current.scanned_count, " objects")},
+                {label: "Initially orphaned", value: self.orphanMetricBytes(initial.orphaned_size), note: self.orphanMetricRatio(initial.orphaned_size, current.scanned_size) + " of scanned bytes"},
+                {label: "Remaining candidates", value: self.orphanMetricBytes(current.orphaned_size), note: self.orphanMetricNumber(current.orphaned_count, " objects")}
+            ]);
+        };
+        self.getOrphanComposition = function() {
+            const initial = self.getOrphanOriginalSummary();
+            return [["Referenced", "referenced", "orphan-bar-referenced"], ["Initially orphaned", "orphaned", "orphan-bar-orphaned"], ["Recent unreferenced", "recent_unreferenced", "orphan-bar-recent"]].map(function(item) {
+                const value = initial[item[1] + "_size"];
+                const total = Number(initial.scanned_size);
+                const width = total > 0 && value != null ? Math.max(0, Math.min(100, Number(value) / total * 100)) : 0;
+                return {label: item[0], css: item[2], ratio: self.orphanMetricRatio(value, initial.scanned_size), style: "width:" + width + "%"};
+            });
+        };
+        self.getOrphanStatistics = function() {
+            const initial = self.getOrphanOriginalSummary();
+            const current = (self.orphan_scan_result || {}).summary || {};
+            return [["Scanned", "scanned", current], ["Referenced", "referenced", current], ["Initially orphaned", "orphaned", initial], ["Remaining candidates", "orphaned", current], ["Recent unreferenced", "recent_unreferenced", current], ["Missing", "missing", current]].map(function(item) {
+                const size = item[1] === "missing" ? null : item[2][item[1] + "_size"];
+                return {label: item[0], count: self.orphanMetricNumber(item[2][item[1] + "_count"]), size: self.orphanMetricBytes(size), ratio: self.orphanMetricRatio(size, current.scanned_size)};
+            });
+        };
+        self.getOrphanBreakdown = function(type) {
+            const report = self.orphan_scan_result || {};
+            const original = report["by_" + type] || {};
+            const cleanup = report["cleanup_by_" + type] || {};
+            const remaining = type === "prefix" ? report.orphaned_by_prefix || {} : {};
+            const usage = type === "bucket" ? report.bucket_usage || {} : {};
+            const names = Object.keys(Object.assign({}, original, cleanup, remaining, usage)).sort();
+            function pair(count, size) { return self.orphanMetricNumber(count) + " / " + self.orphanMetricBytes(size); }
+            return names.map(function(name) {
+                const a = original[name] || {}, c = cleanup[name] || {}, r = remaining[name] || {}, u = usage[name] || {};
+                return {name: name, usage: self.orphanMetricBytes(u.total_size), measured: u.measured_at ? self.formatOrphanHistoryDate(u.measured_at) : "N/A", scanned_count: self.orphanMetricNumber(a.scanned_count), scanned_size: self.orphanMetricBytes(a.scanned_size), initial: pair(a.orphaned_count, a.orphaned_size), remaining: pair(c.remaining_count == null ? r.count : c.remaining_count, c.remaining_size == null ? r.size : c.remaining_size), deleted: pair(c.deleted_count, c.deleted_size)};
+            });
+        };
+        self.getOrphanCleanupMetrics = function() {
+            const report = self.orphan_scan_result || {};
+            const c = report.cleanup_summary || {};
+            return [["Deleted", "deleted"], ["Skipped", "skipped"], ["Pending", "pending"], ["Failed (retryable)", "failed"]].map(function(item) {
+                return {label: item[0], value: self.orphanMetricBytes(c[item[1] + "_size"]), note: self.orphanMetricNumber(c[item[1] + "_count"], " objects")};
+            });
+        };
+        self.getOrphanPerformance = function() {
+            const report = self.orphan_scan_result || {};
+            const initial = self.getOrphanOriginalSummary();
+            const current = report.summary || {};
+            const p = report.performance || {};
+            return [
+                {label: "Scan duration", value: self.orphanMetricNumber(p.duration_seconds, " s")},
+                {label: "Job duration", value: self.orphanMetricNumber(p.job_duration_seconds, " s")},
+                {label: "Scan throughput", value: self.orphanMetricNumber(p.objects_per_second, " obj/s")},
+                {label: "Average scanned object", value: self.orphanMetricBytes(initial.average_object_size)},
+                {label: "Largest initial orphan", value: self.orphanMetricBytes(initial.largest_orphaned_size)},
+                {label: "Largest remaining candidate", value: self.orphanMetricBytes(current.largest_orphaned_size)}
+            ];
+        };
         self.pretty_bytes = function(bytes) {
             if (bytes === null || bytes === undefined) {
                 return "-";
@@ -1588,5 +1694,17 @@
         .orphan-cleanup-toolbar .ui.button {
             margin: 0;
         }
+        .orphan-metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 14px 0 24px; }
+        .orphan-metric-card { border: 1px solid #dfe4e8; border-radius: 6px; padding: 16px; background: #fafbfc; min-width: 0; overflow-wrap: anywhere; }
+        .orphan-metric-label { font-size: 13px; color: #526371; font-weight: 600; }
+        .orphan-metric-value { font-size: 25px; line-height: 1.4; font-weight: 600; color: #2c3f4c; }
+        .orphan-metric-note { font-size: 12px; color: #526371; }
+        .orphan-metric-bar { display: flex; height: 20px; overflow: hidden; border-radius: 4px; background: #e8ecef; }
+        .orphan-bar-referenced { background: #2185d0; }
+        .orphan-bar-orphaned { background: #db2828; }
+        .orphan-bar-recent { background: #f2c037; }
+        .orphan-metric-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0; }
+        .orphan-metric-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
+        .orphan-metric-table { overflow-x: auto; }
     </style>
 </analytics>
