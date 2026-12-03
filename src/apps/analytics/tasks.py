@@ -1,4 +1,5 @@
 import time
+from time import monotonic
 import json
 from analytics.orphan_files.scanner import scan_orphan_files
 from analytics.orphan_files.reports import build_report
@@ -685,21 +686,17 @@ def scan_orphan_files_task(self):
     )
 
     if not claimed:
-
         job.refresh_from_db()
-
         return job.result
 
+    job.started_at = now
     cancellation = OrphanJobCancellation(
         job_id=job.pk,
     )
 
     try:
-
         grace_period_days = job.grace_period_days
-
         mark_orphan_job_running(job)
-
         cancellation.check(force=True)
 
         self.update_state(
@@ -709,12 +706,14 @@ def scan_orphan_files_task(self):
             },
         )
 
+        scan_started = monotonic()
         scan_result = scan_orphan_files(
             grace_period_days=grace_period_days,
             heartbeat=cancellation.check,
             prefix=job.prefix,
         )
 
+        scan_duration = monotonic() - scan_started
         cancellation.check(force=True)
 
         self.update_state(
@@ -732,10 +731,24 @@ def scan_orphan_files_task(self):
         cancellation.check(force=True)
 
         result = {
+            "report_version": report["report_version"],
             "summary": report["summary"],
+            "by_bucket": report["by_bucket"],
+            "by_prefix": report["by_prefix"],
+            "bucket_usage": report["bucket_usage"],
             "prefix": job.prefix,
             "grace_period_days": grace_period_days,
             "generated_at": report["generated_at"],
+            "performance": {
+                "duration_seconds": round(
+                    scan_duration,
+                    3,
+                ),
+                "objects_per_second": round(
+                    scan_result.scanned_count / scan_duration,
+                    2,
+                ) if scan_duration > 0 else 0,
+            },
             "orphaned_preview": report["orphaned"][:100],
             "recent_unreferenced_preview": (
                 report["recent_unreferenced"][:100]
@@ -763,10 +776,17 @@ def scan_orphan_files_task(self):
                     force=True
                 ),
             )
-
             cancellation.check(force=True)
-
             now = django_timezone.now()
+
+            result["performance"]["job_duration_seconds"] = (
+                round(
+                    (now - job.started_at).total_seconds(),
+                    3,
+                )
+                if job.started_at is not None
+                else None
+            )
 
             updated = OrphanFilesJob.objects.filter(
                 pk=job.pk,
@@ -780,19 +800,13 @@ def scan_orphan_files_task(self):
             )
 
             if not updated:
-
-                # Roll back all candidate insertions if
-                # cancellation won the final status race.
                 cancellation.check(force=True)
-
                 raise RuntimeError(
                     "Could not finalize orphan files scan"
                 )
-
         return result
 
     except OrphanJobCancelled:
-
         return mark_orphan_job_cancelled(
             job,
             result={
@@ -803,9 +817,7 @@ def scan_orphan_files_task(self):
         )
 
     except Exception as exc:
-
         mark_orphan_job_failed(job, exc)
-
         raise
 
 
