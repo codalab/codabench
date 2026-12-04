@@ -370,26 +370,23 @@ def _cleanup_orphan_files(scan_job, cleanup_job, mode="all", selected_objects=No
                             )
 
                         else:
-
+                            cancellation.check(force=True)
                             client.delete_object(
                                 Bucket=candidate.bucket,
                                 Key=candidate.key,
                             )
-
                             candidate_status = (
                                 OrphanFileCandidate.Status.DELETED
                             )
 
+                except OrphanJobCancelled:
+                    raise
                 except Exception as exc:
-
                     candidate_status = (
                         OrphanFileCandidate.Status.FAILED
                     )
-
                     error = str(exc)
 
-                # Always persist the outcome of the current
-                # candidate before checking cancellation again.
                 candidate.status = candidate_status
                 candidate.error = error
                 candidate.processed_at = timezone.now()
