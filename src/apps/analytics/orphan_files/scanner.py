@@ -5,30 +5,22 @@ from datetime import timedelta
 from django.utils import timezone
 
 from .references import collect_file_references
-from .storage import (
-    get_scan_prefixes_by_bucket,
-    iter_managed_objects,
-    StorageObject,
-)
+from .storage import get_scan_prefixes_by_bucket, iter_storage_objects, StorageObject
 
 
 @dataclass
 class StorageMetrics:
+    total_count: int = 0
+    total_size: int = 0
     scanned_count: int = 0
     scanned_size: int = 0
-
     referenced_count: int = 0
     referenced_size: int = 0
-
     orphaned_count: int = 0
     orphaned_size: int = 0
-
     recent_unreferenced_count: int = 0
     recent_unreferenced_size: int = 0
-
     missing_count: int = 0
-
-    largest_orphaned_size: int = 0
 
     def add_object(self, obj, category):
 
@@ -49,12 +41,6 @@ class StorageMetrics:
             size_field,
             getattr(self, size_field) + obj.size,
         )
-
-        if category == "orphaned":
-            self.largest_orphaned_size = max(
-                self.largest_orphaned_size,
-                obj.size,
-            )
 
 
 @dataclass
@@ -150,12 +136,13 @@ def scan_orphan_files(
             if heartbeat is not None:
                 heartbeat()
 
-            if any(
+            if not key.endswith("/") and any(
                 key.startswith(allowed_prefix)
                 for allowed_prefix in allowed_prefixes[bucket]
             ):
                 remaining[bucket].add(key)
 
+    del references
     cutoff = timezone.now() - timedelta(
         days=grace_period_days
     )
@@ -174,62 +161,60 @@ def scan_orphan_files(
                 StorageMetrics(),
             )
 
-    for obj in iter_managed_objects(
-        page_size=page_size,
-        prefix=prefix,
-    ):
-
+    for bucket, prefixes in allowed_prefixes.items():
         if heartbeat is not None:
             heartbeat()
 
-        object_prefix = resolve_object_prefix(
-            obj.key,
-            allowed_prefixes[obj.bucket],
-        )
-
-        if object_prefix is None:
-            raise ValueError(
-                f"Unexpected object outside scan scope: "
-                f"{obj.bucket}/{obj.key}"
-            )
-
-        bucket_references = remaining.get(obj.bucket)
-
-        if (
-            bucket_references is not None
-            and obj.key in bucket_references
+        for obj in iter_storage_objects(
+            bucket_name=bucket,
+            prefixes=("",),
+            page_size=page_size,
         ):
 
-            category = "referenced"
+            if heartbeat is not None:
+                heartbeat()
 
-            bucket_references.remove(obj.key)
+            result.metrics.total_count += 1
+            result.metrics.total_size += obj.size
+            result.by_bucket[bucket].total_count += 1
+            result.by_bucket[bucket].total_size += obj.size
 
-        elif obj.last_modified > cutoff:
+            object_prefix = resolve_object_prefix(
+                obj.key,
+                prefixes,
+            )
 
-            category = "recent_unreferenced"
+            if object_prefix is None or obj.key.endswith("/"):
+                continue
 
-            result.recent_unreferenced.append(obj)
+            result.by_prefix[object_prefix].total_count += 1
+            result.by_prefix[object_prefix].total_size += obj.size
+            bucket_references = remaining.get(bucket)
 
-        else:
+            if (
+                bucket_references is not None
+                and obj.key in bucket_references
+            ):
+                category = "referenced"
+                bucket_references.remove(obj.key)
 
-            category = "orphaned"
+            elif obj.last_modified > cutoff:
+                category = "recent_unreferenced"
+                result.recent_unreferenced.append(obj)
 
-            result.orphaned.append(obj)
+            else:
+                category = "orphaned"
+                result.orphaned.append(obj)
 
-        result.metrics.add_object(
-            obj,
-            category,
-        )
-
-        result.by_bucket[obj.bucket].add_object(
-            obj,
-            category,
-        )
-
-        result.by_prefix[object_prefix].add_object(
-            obj,
-            category,
-        )
+            result.metrics.add_object(obj, category)
+            result.by_bucket[bucket].add_object(
+                obj,
+                category,
+            )
+            result.by_prefix[object_prefix].add_object(
+                obj,
+                category,
+            )
 
     for bucket, keys in remaining.items():
 

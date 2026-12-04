@@ -726,34 +726,24 @@ def scan_orphan_files_task(self):
         report = build_report(
             scan_result,
             grace_period_days,
+            preview_limit=100,
         )
 
         cancellation.check(force=True)
 
         result = {
-            "report_version": report["report_version"],
             "summary": report["summary"],
             "by_bucket": report["by_bucket"],
             "by_prefix": report["by_prefix"],
-            "bucket_usage": report["bucket_usage"],
             "prefix": job.prefix,
             "grace_period_days": grace_period_days,
             "generated_at": report["generated_at"],
             "performance": {
-                "duration_seconds": round(
-                    scan_duration,
-                    3,
-                ),
-                "objects_per_second": round(
-                    scan_result.scanned_count / scan_duration,
-                    2,
-                ) if scan_duration > 0 else 0,
+                "duration_seconds": round(scan_duration, 3),
             },
-            "orphaned_preview": report["orphaned"][:100],
-            "recent_unreferenced_preview": (
-                report["recent_unreferenced"][:100]
-            ),
-            "missing_preview": report["missing"][:100],
+            "orphaned_preview": report["orphaned"],
+            "recent_unreferenced_preview": report["recent_unreferenced"],
+            "missing_preview": report["missing"],
             "preview_limit": 100,
         }
 
@@ -773,20 +763,15 @@ def scan_orphan_files_task(self):
                 scan_job=job,
                 orphaned_objects=scan_result.orphaned,
                 heartbeat=lambda: cancellation.check(
-                    force=True
+                    force=True,
+                    update_heartbeat=False,
                 ),
             )
-            cancellation.check(force=True)
-            now = django_timezone.now()
-
-            result["performance"]["job_duration_seconds"] = (
-                round(
-                    (now - job.started_at).total_seconds(),
-                    3,
-                )
-                if job.started_at is not None
-                else None
+            cancellation.check(
+                force=True,
+                update_heartbeat=False,
             )
+            now = django_timezone.now()
 
             updated = OrphanFilesJob.objects.filter(
                 pk=job.pk,
