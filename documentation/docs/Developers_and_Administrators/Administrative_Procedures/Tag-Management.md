@@ -8,7 +8,7 @@ Superusers can create and edit categories and tags directly in the **Django Admi
 
 1. Log in with a superuser account and open the Django Admin (`/admin/`).
 2. Under **Competitions**:
-    - **Tag categories:** Click `Add Tag category`, enter the category name, and click **Save**.
+    - **Tag categories:** Click `Add Tag category`, enter the category name, pick a background color (default color is `#f1f4f7`), and click **Save**.
     - **Tags:** Click `Add Tag`, enter the tag name, select its parent category from the dropdown, and click **Save**.
 
 ## Initializing Default Tags
