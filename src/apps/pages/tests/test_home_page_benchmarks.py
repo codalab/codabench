@@ -469,7 +469,7 @@ class HomePageBenchmarkSectionsTests(TestCase):
 
         content = self.get_home().content.decode()
 
-        assert '<span class="bc-tag" title="Domain">Computer Vision</span>' in content
+        assert f'<span class="bc-tag" style="--tag-color: {category.color};" title="Domain">Computer Vision</span>' in content
 
     def test_card_shows_no_tags_text(self):
         """

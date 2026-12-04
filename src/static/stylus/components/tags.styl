@@ -24,9 +24,9 @@ tag-badge
     white-space nowrap
     text-decoration none !important
     user-select none
-    background-color unquote('hsl(var(--tag-color), 85%, 90%)')
-    border 1px solid unquote('hsl(var(--tag-color), 85%, 75%)')
-    color unquote('hsl(var(--tag-color), 85%, 25%)')
+    background-color var(--tag-color)
+    border 1px solid unquote('hsl(from var(--tag-color) h s 80%)')
+    color unquote('hsl(from var(--tag-color) h calc(s * 1.25) 32%)')
 
     // Compact size for competition list tiles and cards
     &.mini
