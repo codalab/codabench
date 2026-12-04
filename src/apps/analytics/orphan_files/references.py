@@ -15,6 +15,7 @@ FILE_FIELDS = (
     ("profiles", "Organization", "photo"),
     ("competitions", "Competition", "logo"),
     ("competitions", "Competition", "logo_icon"),
+    ("papers", "Paper", "thumbnail"),
 )
 
 

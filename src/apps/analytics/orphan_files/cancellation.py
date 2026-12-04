@@ -31,7 +31,7 @@ class OrphanJobCancellation:
         self.last_check = float("-inf")
         self.last_heartbeat = monotonic()
 
-    def check(self, force=False):
+    def check(self, force=False, update_heartbeat=True):
 
         now = monotonic()
 
@@ -65,7 +65,8 @@ class OrphanJobCancellation:
             )
 
         if (
-            now - self.last_heartbeat
+            update_heartbeat
+            and now - self.last_heartbeat
             >= self.heartbeat_interval
         ):
             OrphanFilesJob.objects.filter(

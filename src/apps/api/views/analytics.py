@@ -600,6 +600,12 @@ def start_orphan_files_scan(request):
     if not request.user.is_superuser:
         raise PermissionDenied(detail="Admin only")
 
+    if not isinstance(request.data, dict):
+        return Response(
+            {"detail": "Expected an object"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     grace_period_days = request.data.get(
         "grace_period_days", 7
     )
@@ -707,7 +713,7 @@ def orphan_files_scan_status(request, task_id):
     )
 
     result = response.get("result") or {}
-    summary = result.get("summary") or {}
+    cleanup_summary = result.get("cleanup_summary") or {}
 
     response["id"] = job.pk
 
@@ -715,7 +721,7 @@ def orphan_files_scan_status(request, task_id):
 
     response["can_cleanup"] = (
         job.status == OrphanFilesJob.Status.SUCCESS
-        and summary.get("orphaned_count", 0) > 0
+        and cleanup_summary.get("remaining_count", 0) > 0
     )
 
     return Response(
@@ -738,6 +744,13 @@ def start_orphan_files_cleanup(request):
         raise PermissionDenied(detail="Admin only")
 
     data = request.data
+
+    if not isinstance(data, dict):
+        return Response(
+            {"detail": "Expected an object"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
     mode = data.get("mode", "all")
     requested_prefix = data.get("prefix")
 
@@ -981,7 +994,7 @@ def cancel_orphan_files_job(request, task_id):
     with transaction.atomic():
 
         job = get_object_or_404(
-            OrphanFilesJob.objects.select_for_update(),
+            OrphanFilesJob.objects.select_for_update(no_key=True),
             task_id=task_id,
         )
 

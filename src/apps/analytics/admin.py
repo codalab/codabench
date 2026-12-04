@@ -244,32 +244,4 @@ class OrphanFileCandidateAdmin(admin.ModelAdmin):
         return False
 
     def has_delete_permission(self, request, obj=None):
-
-        if not request.user.is_superuser:
-            return False
-
-        return not has_active_orphan_job()
-
-    def delete_model(self, request, obj):
-
-        with transaction.atomic():
-
-            if not self.has_delete_permission(request, obj):
-                raise PermissionDenied(
-                    "Cannot delete candidates while an orphan "
-                    "files operation is active."
-                )
-
-            super().delete_model(request, obj)
-
-    def delete_queryset(self, request, queryset):
-
-        with transaction.atomic():
-
-            if not self.has_delete_permission(request):
-                raise PermissionDenied(
-                    "Cannot delete candidates while an orphan "
-                    "files operation is active."
-                )
-
-            super().delete_queryset(request, queryset)
+        return False
