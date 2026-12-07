@@ -163,6 +163,14 @@ def _get_user_group_queues(user, competition, selected_group_ids=None):
 
 
 def _send_to_compute_worker(submission, is_scoring):
+    effective_queue = (
+        submission.queue or submission.phase.competition.queue
+    )
+
+    if submission.queue != effective_queue:
+        submission.queue = effective_queue
+        submission.save(update_fields=["queue"])
+
     hitl_active = (
         submission.phase.competition.enable_human_in_the_loop
         and submission.queue is not None
@@ -290,25 +298,11 @@ def _send_to_compute_worker(submission, is_scoring):
     time_padding = 60 * 20
     time_limit = submission.phase.execution_time_limit + time_padding
 
-    effective_queue = submission.queue or submission.phase.competition.queue
-
     if effective_queue:
         run_args["execution_time_limit"] = submission.phase.execution_time_limit
-        if submission.queue != effective_queue:
-            submission.queue = effective_queue
-            submission.save(update_fields=["queue"])
 
     if is_scoring and hitl_active:
         time_limit = 60 * 60 * 25
-
-    if submission.queue is None and submission.phase.competition.queue:
-        # if the competition is running on a custom queue, not the default queue,
-        # and no group-specific queue was already assigned
-        submission.queue = submission.phase.competition.queue
-        run_args["execution_time_limit"] = (
-            submission.phase.execution_time_limit
-        )
-        submission.save(update_fields=["queue"])
 
     if submission.status == Submission.SUBMITTING:
         submission.status = Submission.SUBMITTED
@@ -471,25 +465,12 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
     if submission.parent_id and submission.parent.is_soft_deleted:
         return
 
-    # ── HUMAN IN THE LOOP SECURE (private CW only)
-    if is_scoring and submission.phase.competition.enable_human_in_the_loop:
-        if submission.queue is None:
-            logger.error(
-                f"HITL: submission {submission_pk} rejected — "
-                f"Human in the Loop is enabled but no private queue is configured "
-                f"(competition or participant group)."
-            )
-            submission.status = Submission.FAILED
-            submission.status_details = (
-                "This competition requires Human in the Loop validation, but no "
-                "private compute queue is configured. Contact the organizer."
-            )
-            submission.save(update_fields=["status", "status_details"])
-
-            if submission.parent_id:
-                submission.parent.check_child_submission_statuses()
-
-            return
+    if submission.status in (
+        Submission.FINISHED,
+        Submission.FAILED,
+        Submission.CANCELLED,
+    ):
+        return
 
     # ── ATOMIC MANUAL RUN: run a single, already created, child submission.
     if submission.parent_id is not None and not is_scoring:
@@ -521,14 +502,6 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
 
             send_parent_status(parent)
 
-        return
-
-    # ── MANUAL RUN OF A PARENT WHOSE CHILDREN ALREADY EXIST (created with create_only=True)
-    if submission.status in (
-        Submission.FINISHED,
-        Submission.FAILED,
-        Submission.CANCELLED,
-    ):
         return
 
     # Run an existing parent without recreating its children.
@@ -642,31 +615,65 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
         if create_only:
             return
 
-        if not submission.task:
-            if not tasks:
-                submission.status = Submission.FAILED
-                submission.status_details = (
-                    "No task found for this submission."
-                )
-                submission.save(update_fields=["status", "status_details"])
+        with transaction.atomic():
+            parent = None
 
-                if submission.parent_id:
-                    submission.parent.check_child_submission_statuses()
+            if submission.parent_id:
+                parent = Submission.objects.select_for_update().filter(
+                    pk=submission.parent_id,
+                    is_soft_deleted=False,
+                ).first()
 
-                logger.error(
-                    "Submission %s: no task found, cannot run it.",
-                    submission_pk,
-                )
+                if parent is None:
+                    return
+
+            submission = Submission.objects.select_for_update().filter(
+                pk=submission.pk,
+                is_soft_deleted=False,
+            ).first()
+
+            if submission is None:
                 return
 
-            submission.task = tasks[0]
-            submission.save()
+            if is_scoring:
+                if submission.status != Submission.SCORING:
+                    return
 
-        if group_queues and submission.queue != group_queues[0]:
-            submission.queue = group_queues[0]
-            submission.save(update_fields=['queue'])
+            elif submission.status != Submission.SUBMITTING:
+                return
 
-        _send_to_compute_worker(submission, is_scoring)
+            if not submission.task_id:
+                if not tasks:
+                    submission.status = Submission.FAILED
+                    submission.status_details = (
+                        "No task found for this submission."
+                    )
+
+                    submission.save(
+                        update_fields=["status", "status_details"]
+                    )
+
+                    if parent is not None:
+                        parent.check_child_submission_statuses()
+
+                    logger.error(
+                        "Submission %s: no task found, cannot run it.",
+                        submission_pk,
+                    )
+
+                    return
+
+                submission.task = tasks[0]
+                submission.save(update_fields=["task"])
+
+            if group_queues and submission.queue != group_queues[0]:
+                submission.queue = group_queues[0]
+                submission.save(update_fields=["queue"])
+
+            _send_to_compute_worker(
+                submission,
+                is_scoring,
+            )
 
 
 @app.task(queue="site-worker", soft_time_limit=60 * 60)  # 1 hour timeout
@@ -1079,11 +1086,11 @@ def do_phase_migrations():
         parent__isnull=True,
         status=Submission.SUBMITTING,
         created_by_migration__isnull=False,
-        phase__competition__is_migrating=False,
-        phase__start__lte=now(),
+        phase__start__lte=current_time,
         is_soft_deleted=False,
     ).filter(
-        Q(phase__end__isnull=True) | Q(phase__end__gt=now())
+        Q(phase__end__isnull=True)
+        | Q(phase__end__gt=current_time)
     )
 
     for submission in pending_submissions:
@@ -1096,6 +1103,10 @@ def do_phase_migrations():
         phase__competition=OuterRef("pk"),
         created_by_migration__isnull=False,
         is_soft_deleted=False,
+        phase__start__lte=current_time,
+    ).filter(
+        Q(phase__end__isnull=True)
+        | Q(phase__end__gt=current_time)
     ).exclude(status__in=(
         Submission.FINISHED,
         Submission.FAILED,
