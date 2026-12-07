@@ -825,13 +825,43 @@ def upload_submission_scores(request, submission_pk):
     # Create all score rows and update the leaderboard in one transaction, so a crash halfway cannot leave
     # partial scores behind that would make every retry of this upload get a 409.
     with transaction.atomic():
-        # Lock the parent row first (for a child of a multi-task submission), so sibling uploads run one after the
-        # other and each sees the scores of the ones before it when the leaderboard strategy checks whether every
-        # child has scores. Always lock the parent before the child to keep a single lock order.
+        parent = None
+
+        # Always lock the parent before the child.
         if submission.parent_id is not None:
-            Submission.objects.select_for_update().get(pk=submission.parent_id)
-        # Lock the submission row so two concurrent uploads cannot both pass the duplicate check below
-        submission = Submission.objects.select_for_update().get(pk=submission.pk)
+            parent = Submission.objects.select_for_update().filter(
+                pk=submission.parent_id,
+                is_soft_deleted=False,
+            ).first()
+
+            if parent is None:
+                raise PermissionDenied(
+                    "Parent submission has been deleted"
+                )
+
+        submission = Submission.objects.select_for_update().filter(
+            pk=submission.pk,
+            is_soft_deleted=False,
+        ).first()
+
+        if submission is None:
+            raise PermissionDenied(
+                "Submission has been deleted"
+            )
+
+        # Revalidate the secret after acquiring the lock.
+        if uuid.UUID(request.data.get("secret")) != submission.secret:
+            raise PermissionDenied(
+                "Submission secrets do not match"
+            )
+
+        if submission.status in (
+            Submission.CANCELLED,
+            Submission.FAILED,
+        ):
+            raise PermissionDenied(
+                "Cannot upload scores to a cancelled or failed submission"
+            )
 
         # Reject the upload if this submission already has scores, so a repeated upload does not add duplicate score rows
         if submission.scores.filter(column__leaderboard=submission.phase.leaderboard).exists():
