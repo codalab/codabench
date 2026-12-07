@@ -558,7 +558,9 @@
         // ---- Refresh machinery ----------------------------------------------
         self.needs_polling = function () {
             return _.some(self.submissions, s =>
-                !_.includes(self.TERMINAL, s.status) && !self.is_waiting_manual(s))
+                !s.is_soft_deleted
+                && !_.includes(self.TERMINAL, s.status)
+                && !self.is_waiting_manual(s))
         }
 
         self.refresh_soon = function (ticks) {
@@ -777,10 +779,11 @@
         }
 
         self.can_migrate = function (submission) {
-            return self.is_organizer()
+            return !!submission
+                && self.is_organizer()
                 && !submission.parent
                 && !submission.is_soft_deleted
-                && submission.status === 'Finished'
+                && submission.can_migrate === true
                 && self.get_future_phases(submission).length > 0
         }
 
@@ -869,7 +872,7 @@
             // Any other phase of the competition that has not ended can receive the submission
             return _.filter(opts.competition.phases, p => {
                 if (p.id === phase.id) return false
-                if (p.end && new Date(p.end) < now) return false
+                if (p.end && new Date(p.end) <= now) return false
                 return true
             })
         }
