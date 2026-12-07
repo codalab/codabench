@@ -65,7 +65,15 @@ class PhaseToPhaseMigrationTests(TestCase):
         return sub
 
     def mock_migration(self):
-        with mock.patch('competitions.models.Submission.start') as submission_start:
+        def mock_start(submission, *args, **kwargs):
+            submission.status = Submission.SUBMITTED
+            submission.save(update_fields=['status'])
+
+        with mock.patch(
+            'competitions.models.Submission.start',
+            autospec=True,
+            side_effect=mock_start,
+        ) as submission_start:
             with self.captureOnCommitCallbacks(execute=True):
                 do_phase_migrations()
 
@@ -79,8 +87,13 @@ class PhaseToPhaseMigrationTests(TestCase):
 
     def test_currently_migrating_competitions_dont_migrate(self):
         self.mock_migration()
-        assert Competition.objects.get(id=self.competition.id).is_migrating
+
+        assert Competition.objects.get(
+            id=self.competition.id
+        ).is_migrating
+
         mock_start = self.mock_migration()
+
         assert not mock_start.called
 
     def test_competitions_with_scoring_submissions_dont_migrate(self):
