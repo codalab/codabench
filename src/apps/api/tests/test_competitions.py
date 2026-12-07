@@ -408,7 +408,8 @@ class PhaseMigrationTests(APITestCase):
                 'phases-manually_migrate',
                 kwargs={"pk": self.phase_1.pk},
             )
-            resp = self.client.post(url)
+            with self.captureOnCommitCallbacks(execute=True):
+                resp = self.client.post(url)
 
             assert resp.status_code == 200
             assert run_submission_mock.call_count == 5

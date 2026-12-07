@@ -66,7 +66,9 @@ class PhaseToPhaseMigrationTests(TestCase):
 
     def mock_migration(self):
         with mock.patch('competitions.models.Submission.start') as submission_start:
-            do_phase_migrations()
+            with self.captureOnCommitCallbacks(execute=True):
+                do_phase_migrations()
+
             return submission_start
 
     def test_migrate_submissions(self):
