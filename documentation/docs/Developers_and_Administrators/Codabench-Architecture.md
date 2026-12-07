@@ -9,7 +9,7 @@ B[Caddy]
 C{{Django}}
 D[Postgres]
 F{{Rabbit}}
-G[Minio]
+G[Garage]
 H[Create Buckets]
 I{{Builder}}
 K[Flower]
@@ -48,11 +48,14 @@ Commands to re-build the compute worker Docker image can be found [here](../Orga
 ## Site Worker
 The container that runs various tasks for the Django container such as unpacking and processing a competition bundle.
 
-## Minio
-The default storage solution container. Runs a MinIO instance that serves on the port defined by settings in your .env.
+## Garage
+The default storage solution container. Runs a Garage instance that serves on the port defined by settings in your .env.
 
 ## Create Buckets
-A helper container for the Minio container that initially creates the buckets defined by settings in your .env if they don't already exist. Usually this container exits after that.
+A helper container for the Garage container that initially creates the buckets defined by settings in your .env if they don't already exist. Usually this container exits after that.
+
+## Set Cors
+A helper container for the Garage container that sets the necessary CORS rules. Usually this container exits after that.
 
 ## Builder
 A container to build RiotJS tags into a single unified tag that can then be mounted. Uses NPM.
