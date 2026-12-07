@@ -1,7 +1,7 @@
 <tag-badge>
-    <span class="comp-tag { opts.size || 'normal' }" style="{ get_category_style() }" title="{ get_category_name() }">
+    <a class="bc-tag" href="{ get_tag_url() }" style="{ get_category_style() }" title="{ get_category_name() }">
         { get_tag_name() }
-    </span>
+    </a>
 
     <script>
         var self = this
@@ -11,6 +11,7 @@
                 return self.opts.tag
             }
             return {
+                id: self.opts.id,
                 name: self.opts.name || self.opts.tag || '',
                 category: self.opts.category || '',
                 color: self.opts.color
@@ -31,6 +32,10 @@
                 return tag.category
             }
             return ''
+        }
+
+        self.get_tag_url = function () {
+            return URLS.COMPETITIONS_PUBLIC + '?tags=' + self.get_tag().id
         }
 
         self.get_category_style = function () {
