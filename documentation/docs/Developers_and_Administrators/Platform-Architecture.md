@@ -22,7 +22,7 @@ More details on these services are given in [Docker Architecture](Codabench-Arch
 
 The storage holds all the files of the platform: competition bundles, datasets, ingestion and scoring programs, submissions, and their outputs and logs. The database only keeps references to these files.
 
-Codabench uses S3-compatible storage. By default, the main server runs a [MinIO](https://min.io/) container next to the other services, but the storage can also be an external service such as AWS S3, Google Cloud Storage or Azure Blob Storage. This is set in the `.env` file with `STORAGE_TYPE` and the related variables.
+Codabench uses S3-compatible storage. By default, the main server runs a [Garage](https://garagehq.deuxfleurs.fr/) container next to the other services, but the storage can also be an external service such as AWS S3, Google Cloud Storage or Azure Blob Storage. This is set in the `.env` file with `STORAGE_TYPE` and the related variables.
 
 Files are not sent through the main server when a submission runs: the main server gives the compute worker temporary signed URLs, and the worker downloads the files and uploads the results directly from and to the storage. This means the storage must be reachable from every compute worker.
 

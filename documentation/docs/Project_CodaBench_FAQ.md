@@ -41,9 +41,8 @@ Questions already answered there:
 - Getting `Invalid HTTP method` in django logs.
 - I am missing some static resources (css/js) on front end.
 - CORS error when uploading bundle.
-- Logos don't upload from minio.
 - Compute worker execution with insufficient privileges
-- Securing Codabench and Minio
+- Securing Codabench and Garage
 
 
 ### A library is missing in the docker environment. What to do?

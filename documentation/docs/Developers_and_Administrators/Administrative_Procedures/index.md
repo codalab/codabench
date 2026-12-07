@@ -64,7 +64,7 @@ This copies all static files (CSS, JavaScript, images...) from the apps into a s
 docker compose exec django ./manage.py collectstatic --noinput
 ```
 
-## Delete POSTGRESDB and MINIO :
+## Delete POSTGRESDB and Garage :
 !!! warning
     This will delete all your data !
 
@@ -72,17 +72,16 @@ docker compose exec django ./manage.py collectstatic --noinput
 ## Begin in codabench root directory
 cd codabench
 ```
+#### See data we are going to purge
+```bash
+ls var
+```
 
 #### Purge data
 
 ```bash
 sudo rm -r var/postgres/*
-sudo rm -r var/minio/*
-```
-
-#### See data we are going to purge
-```bash
-ls var
+sudo rm -r var/garage/*
 ```
 
 #### Restart services and recreate database tables
@@ -90,7 +89,6 @@ ls var
 ```bash
 docker compose down
 docker compose up -d
-docker compose exec django ./manage.py migrate
 ```
 
 ## Feature competitions in home page

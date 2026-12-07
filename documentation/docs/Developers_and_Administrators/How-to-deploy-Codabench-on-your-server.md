@@ -59,7 +59,7 @@ AWS_S3_ENDPOINT_URL=http://yourdomain.com:9000/
 ```
 
 !!! note
-    `AWS_S3_ENDPOINT_URL` must point to MinIO, which listens on port `9000` (`MINIO_PORT` in `.env`). To use `https://yourdomain.com` without a port, see [Secure Minio](#securing-codabench-and-minio) or the [port 443 workaround](#workaround-minio-and-django-on-the-same-machine-with-only-the-port-443-opened-to-the-external-network).
+    `AWS_S3_ENDPOINT_URL` must point to Garage, which listens on port `3900`. To use `https://yourdomain.com` without a port, see [Secure Garage](#securing-codabench-and-garage) or the [port 443 workaround](#workaround-garage-and-django-on-the-same-machine-with-only-the-port-443-opened-to-the-external-network).
 
 !!! tip "If you are deploying on an azure machine, then AWS_S3_ENDPOINT_URL needs to be set to an IP address that is accessible on the external network"
 
@@ -80,8 +80,8 @@ FLOWER_BASIC_AUTH=root:password-you-should-change
 #EMAIL_HOST_USER=user
 #EMAIL_HOST_PASSWORD=pass
 [...]
-MINIO_ACCESS_KEY=testkey
-MINIO_SECRET_KEY=testsecret
+GARAGE_DEFAULT_ACCESS_KEY=testkey
+GARAGE_DEFAULT_SECRET_KEY=testsecret
 [...]
 AWS_ACCESS_KEY_ID=testkey
 AWS_SECRET_ACCESS_KEY=testsecret
@@ -90,7 +90,7 @@ AWS_SECRET_ACCESS_KEY=testsecret
 !!! note "RabbitMQ credentials are only applied the first time RabbitMQ starts. To change them later, see [Change RabbitMQ username or password](Administrative_Procedures/RabbitMQ-Management.md#change-rabbitmq-username-or-password)."
 
 !!! note
-    `MINIO_ACCESS_KEY` / `MINIO_SECRET_KEY` are the MinIO credentials, and `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` are the credentials Codabench uses to access the storage. If you use the local MinIO container, both pairs must have the same values. If you use an external storage provider (e.g. AWS S3), only `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` are used.
+    `GARAGE_DEFAULT_ACCESS_KEY` / `GARAGE_DEFAULT_SECRET_KEY` are the Garage credentials, and `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` are the credentials Codabench uses to access the storage. If you use the local Garage container, both pairs must have the same values. If you use an external storage provider (e.g. AWS S3), only `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` are used.
 
 !!! warning "It is very important to set up an SSL certificate for Public deployment"
 
@@ -140,7 +140,7 @@ If you are deploying on a Linux server, which usually has a firewall, you need t
 
 - `5672`: rabbit mq port
 - `8000`: django port
-- `9000`: minio port
+- `3900`: garage port
 
 ## Modify django-related configuration
 
@@ -161,7 +161,7 @@ codabench_site_worker_1      "bash -c 'watchmedo …"   running
 codabench_django_1           "bash -c 'cd /app/sr…"   running      0.0.0.0:8000->8000/tcp, :::8000->8000/tcp
 codabench_flower_1           "flower"                 restarting   
 codabench_rabbit_1           "docker-entrypoint.s…"   running      4369/tcp, 5671/tcp, 0.0.0.0:5672->5672/tcp, :::5672->5672/tcp, 15671/tcp, 25672/tcp, 0.0.0.0:15672->15672/tcp, :::15672->15672/tcp
-codabench_minio_1            "/usr/bin/docker-ent…"   running      0.0.0.0:9000->9000/tcp, :::9000->9000/tcp
+codabench_garage_1           "/garage server --si…"   running      0.0.0.0:3900-3903->3900-3903/tcp, [::]:3900-3903->3900-3903/tcp
 codabench_db_1               "docker-entrypoint.s…"   running      0.0.0.0:5432->5432/tcp, :::5432->5432/tcp
 codabench_builder_1          "docker-entrypoint.s…"   running      
 codabench_redis_1            "docker-entrypoint.s…"   running      0.0.0.0:6379->6379/tcp, :::6379->6379/tcp
@@ -174,18 +174,13 @@ codabench_redis_1            "docker-entrypoint.s…"   running      0.0.0.0:637
 !!! tip
     You can generate mock data with `docker compose exec django ./manage.py generate_data` if you want to test the website. However, it is not recommended to do that on an installation that you intend to use for Production
 
-## Set public bucket policy to read/write
-
-This can easily be done via the minio web console (local URL: minio:9000)
-![minio-9000-bucketPolicy](../_attachments/224348279-65fd619a-28ce-4b65-bdb1-c791508c9d21_17528513111161823.png)
-
 ## Checkout the log of the specified container
 
 !!! tip "The following commands can help you debug"
     - `docker compose logs -f django` : checkout django container logs in the docker-compose service
     - `docker compose logs -f site_worker` :  checkout site-worker container logs in the docker-compose service
     - `docker compose logs -f compute_worker` : checkout compute-worker container logs in the docker-compose service
-    - `docker compose logs -f minio` : checkout minio container logs in the docker-compose service
+    - `docker compose logs -f garage` : checkout garage container logs in the docker-compose service
     
     You can also use `docker compose logs -f` to get the logs of all the containers.
 
@@ -196,9 +191,9 @@ This can easily be done via the minio web console (local URL: minio:9000)
 ## Disabling docker containers on production
 
 To override settings on your production server, create a `docker-compose.override.yml` in the `codabench` root directory.
-If on your production server, you are using remote MinIO or another cloud storage provider then you don't need **minio** container.
+If on your production server, you are using remote Garage or another cloud storage provider then you don't need the **garage** container.
 If you have already buckets available for your s3 storage, you don't need **createbuckets** container.
-Therefore, you should disable minio and createbuckets containers. You may also want to disable the compute worker that is contained in the main server compute, to keep only remote compute workers.
+Therefore, you should disable garage and createbuckets and set_cors containers. You may also want to disable the compute worker that is contained in the main server compute, to keep only remote compute workers.
 
 Add this to your `docker-compose.override.yml`:
 
@@ -206,14 +201,14 @@ Add this to your `docker-compose.override.yml`:
 services:
   compute_worker:
     command: "/bin/true"
-  minio:
+  garage:
     restart: "no"
     command: "/bin/true"
   createbuckets:
     entrypoint: "/bin/true"
     restart: "no"
     depends_on:
-      minio:
+      garage:
         condition: service_started
 ```
 
@@ -221,7 +216,7 @@ services:
     This will force the following containers to exit on start:
 
       - Compute Worker
-      - MinIO
+      - Garage
       - CreateBuckets
   
     If you need one of these then remove the corresponding lines from the file before launching
@@ -315,26 +310,7 @@ Solution: Set AWS_S3_ENDPOINT_URL to an address that is accessible to the extern
 Make sure the IP address and port number are accessible from the external network. You can check this by:
 
 - `telnet {ip-address-filling-in AWS_S3_ENDPOINT_URL} {port-filling-in AWS_S3_ENDPOINT_URL}`
-- Make sure the firewall is open on port 9000
-
-!!! note "This problem may also be caused by a bug in MinIO, in which case you will need to follow these steps"
-
-    - Upgrade the minio docker image to the latest version
-    - Delete the previous minio directory folder in your codabench folder under the `var/minio` directory
-    - Stop the current minio container
-    - Delete the current minio container and the corresponding image
-    - Re-execute `docker compose up -d`
-
-
-### Display logos error: logos don't upload from minio:
-
-
-Check bucket policy of public minio bucket: read/write access should be allowed.
-
-This can easily be done via the minio web console (local URL: minio:9000)
-
-
-![minio-9000-bucketPolicy](../_attachments/224348279-65fd619a-28ce-4b65-bdb1-c791508c9d21_17528513111161823.png)
+- Make sure the firewall is open on port 3900
 
 
 ### Compute worker execution with insufficient privileges
@@ -346,91 +322,16 @@ Solution
 - Uninstall snap docker
 - Install the official version of docker
 
-## Securing Codabench and Minio
+## Securing Codabench and Garage
 Codabench uses [Caddy](https://caddyserver.com/) to manage HTTPS and to secure Codabench. What you need is a valid DNS pointed towards the IP address of your instance.
 
-### Secure Minio with a reverse proxy
-To secure MinIO, you should install a reverse-proxy, e.g: Nginx, and have a valid SSL certificate. Here is a tutorial sample:
+Here is the Garage documentation to set up a reverse proxy : [https://garagehq.deuxfleurs.fr/documentation/cookbook/reverse-proxy/](https://garagehq.deuxfleurs.fr/documentation/cookbook/reverse-proxy/)
 
-[Secure MinIO with Certbot and Letsencrypt](https://blog.min.io/minio-nginx-letsencrypt-certbot/)
+## Workaround: Garage and Django on the same machine with only the port 443 opened to the external network.
 
-**Don't forget to update your AWS_S3_ENDPOINT_URL parameter**
+The S3 API signature calculation algorithm does not support proxy schemes where you host the Garage Server API such as example.net/s3/.
 
-Update it to `AWS_S3_ENDPOINT_URL=https://<your minio>`
-
-### Secure Minio on the same server as codabench (simpler)
-Summary:
-
-* Use same SSL certs from letsencrypt (certbot) but change fullchain.pem -> public.crt and privkey.pem -> private.key. I copied from ./certs/caddy (for django/caddy) to ./certs/minio/certs.
-* You need to change the command for minio to "server /export --certs-dir /root/.minio/certs" and not just "server /export"
-* Mount in certs:
-  - Add "- ./certs/minio:/root/.minio" under the minio service's "volumes" section
-* Certs must be in /${HOME}/.minio and for dockers ends up being /root/.minio
-* Edit the .env with minio cert location:
-```bash
-MINIO_CERT_FILE=/root/.minio/certs/public.crt
-MINIO_KEY_FILE=/root/.minio/certs/private.key
-# MINIO_CERTS_DIR=/certs/caddy # was told .pem files could work but for now separating
-MINIO_CERTS_DIR=/root/.minio/certs # either this or the CERT\KEY above is redundant...but it works for now.
-# NOTE! if you change this port, change it in AWS_S3_ENDPOINT_URL as well
-MINIO_PORT=9000
-
-```
-* Here is an example docker-compose.yml change for this:
-```bash
-  #-----------------------------------------------
-  # Minio local storage helper
-  #-----------------------------------------------
-  minio:
-    image: codalab/minio:RELEASE.2025-04-22T22-12-26Z
-    command: server /export --certs-dir /root/.minio/certs
-    volumes:
-      - ./var/minio:/export
-      - ./certs/minio:/root/.minio
-    restart: unless-stopped
-    ports:
-      - $MINIO_PORT:9000
-    env_file: .env
-    healthcheck:
-      test: ["CMD", "nc", "-z", "minio", "9000"]
-      interval: 5s
-      retries: 5
-  createbuckets:
-    image: codalab/mc:RELEASE.2025-07-21T05-28-08Z
-    depends_on:
-      minio:
-        condition: service_healthy
-    env_file: .env
-    # volumes:
-    #   This volume is shared with `minio`, so `z` to share it
-    #   - ./var/minio:/export
-    entrypoint: >
-      /bin/sh -c "
-      set -x;
-      if [ -n \"$MINIO_ACCESS_KEY\" ] && [ -n \"$MINIO_SECRET_KEY\" ] && [ -n \"$MINIO_PORT\" ]; then
-        until /usr/bin/mc alias set minio_docker https://minio:$MINIO_PORT $MINIO_ACCESS_KEY $MINIO_SECRET_KEY && break; do
-          echo '...waiting...' && sleep 5;
-        done;
-        /usr/bin/mc mb minio_docker/$AWS_STORAGE_BUCKET_NAME || echo 'Bucket $AWS_STORAGE_BUCKET_NAME already exists.';
-        /usr/bin/mc mb minio_docker/$AWS_STORAGE_PRIVATE_BUCKET_NAME || echo 'Bucket $AWS_STORAGE_PRIVATE_BUCKET_NAME already exists.';
-        /usr/bin/mc anonymous set download minio_docker/$AWS_STORAGE_BUCKET_NAME;
-      else
-        echo 'MINIO_ACCESS_KEY, MINIO_SECRET_KEY, or MINIO_PORT are not defined. Skipping buckets creation.';
-      fi;
-      exit 0;
-      "
-```
-![image](../_attachments/893b1d55-3d6e-45ed-887b-3df882c7e127_17528513131864328.jpg)
-
-!!! Note
-    Don't forget to change the entrypoint to run **https** and not **http**.
-
-
-## Workaround: MinIO and Django on the same machine with only the port 443 opened to the external network.
-
-The S3 API signature calculation algorithm does not support proxy schemes where you host the MinIO Server API such as example.net/s3/.
-
-However, we can set the same URL for minio and django site and configure a proxy for each bucket in the Caddyfile :
+However, we can set the same URL for garage and django site and configure a proxy for each bucket in the Caddyfile :
 ```ini
 DOMAIN_NAME=https://mysite.com
 AWS_S3_ENDPOINT_URL=https://mysite.com
@@ -439,14 +340,14 @@ AWS_S3_ENDPOINT_URL=https://mysite.com
 Caddyfile : 
 ```
     @dynamic {
-        not path /static/* /media/* /{$AWS_STORAGE_BUCKET_NAME}* /{$AWS_STORAGE_PRIVATE_BUCKET_NAME}* /minio*
+        not path /static/* /media/* /{$AWS_STORAGE_BUCKET_NAME}* /{$AWS_STORAGE_PRIVATE_BUCKET_NAME}* /ui*
     }
     reverse_proxy @dynamic django:8000 
 
     @min_bucket {
       path /{$AWS_STORAGE_BUCKET_NAME}* /{$AWS_STORAGE_PRIVATE_BUCKET_NAME}*
     }
-    reverse_proxy @min_bucket minio:{$MINIO_PORT}
+    reverse_proxy @min_bucket garage:3900
 ```
 
 ## Codabench Instance behind a reverse proxy

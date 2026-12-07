@@ -29,21 +29,21 @@ Then edit the necessary settings inside. The most important are the database, st
 
 !!! warning "It is important to change the default passwords if you intend for the instance to be public."
 
-If you are using `AWS_S3_ENDPOINT_URL=http://minio:9000/` in your `.env`, edit your `/etc/hosts` file by adding this line `127.0.0.1 minio`.
+If you are using `AWS_S3_ENDPOINT_URL=http://garage:3900/` in your `.env`, edit your `/etc/hosts` file by adding this line `127.0.0.1 garage`.
 
 
 #### For MacOS
 
 In `.env`, replace:
 ```ini
-AWS_S3_ENDPOINT_URL=http://minio:9000/
+AWS_S3_ENDPOINT_URL=http://garage:3900/
 ```
 
 by
 
 ```ini
-AWS_S3_ENDPOINT_URL=http://docker.for.mac.localhost:9000/
-WORKER_BUNDLE_URL_REWRITE=http://docker.for.mac.localhost:9000|http://minio:9000
+AWS_S3_ENDPOINT_URL=http://docker.for.mac.localhost:3900/
+WORKER_BUNDLE_URL_REWRITE=http://docker.for.mac.localhost:3900|http://garage:3900
 ```
 
 !!! note "If needed, some troubleshooting of this step is provided at [the end of this page](#troubleshooting-storage-endpoint-url) or [in this page](How-to-deploy-Codabench-on-your-server.md#frequently-asked-questions-faqs)"
@@ -97,19 +97,6 @@ To manually confirm your account:
 
 Another way is to go inside the Django container and use commands like in [administrative procedures](Administrative_Procedures/index.md).
 
-### Troubleshooting storage endpoint URL
-
-You may have to manually change the endpoint URL to have your local instance working. This may be an OS related issue.
-Here is a possible fix:
-
-1. `docker compose logs -f minio`
-2. Grab the first one of these IP addresses:
-```bash
-minio_1           | Browser Access:
-minio_1           |    http://172.27.0.5:9000  http://127.0.0.1:9000
-```
-3. Set `AWS_S3_ENDPOINT_URL=http://172.27.0.5:9000` in your `.env` file.
-
 ### Static files not loading on local setup
 
 If static files are not loaded correctly, adding `DEBUG=True` to the `.env` file can help.
@@ -125,7 +112,7 @@ PLATFORM="linux/arm64" # instead of linux/amd64
 
 
 ### Storage
-By default, Codabench uses a built-in MinIO container. Some users may want a different solution, such as S3 or Azure. The configuration will vary slightly for each different type of storage.
+By default, Codabench uses a built-in Garage container. Some users may want a different solution, such as S3 or Azure. The configuration will vary slightly for each different type of storage.
 
 For all possible supported storage solutions, see:
 https://django-storages.readthedocs.io/en/latest/
