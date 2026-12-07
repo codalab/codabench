@@ -720,6 +720,15 @@ class TaskSelectionTests(APITestCase):
             self.submission_data["tasks"]
         )
 
+        sub.children.update(status=Submission.FINISHED)
+        sub.check_child_submission_statuses()
+
+        assert sub.status == Submission.FINISHED
+
+        with mock.patch("competitions.tasks._send_to_compute_worker"):
+            with self.captureOnCommitCallbacks(execute=True):
+                assert sub.re_run().pk == sub.pk
+
         with mock.patch("competitions.tasks._send_to_compute_worker"):
             with self.captureOnCommitCallbacks(execute=True):
                 assert sub.re_run().pk == sub.pk
@@ -746,13 +755,22 @@ class TaskSelectionTests(APITestCase):
             side_effect=lambda args, **kwargs: _run_submission(*args),
         ):
             with mock.patch("competitions.tasks._send_to_compute_worker"):
-                resp = self.client.post(self.submission_url, self.submission_data)
+                with self.captureOnCommitCallbacks(execute=True):
+                    resp = self.client.post(self.submission_url, self.submission_data)
 
                 assert resp.status_code == 201
                 sub = Submission.objects.get(id=resp.json().get("id"))
 
                 children_before = set(sub.children.values_list("pk", flat=True))
                 count_before = Submission.objects.count()
+
+                assert len(children_before) == len(self.sorted_tasks)
+
+                # Simulate the completion of the mocked compute jobs.
+                sub.children.update(status=Submission.FINISHED)
+                sub.check_child_submission_statuses()
+
+                assert sub.status == Submission.FINISHED
 
                 with self.captureOnCommitCallbacks(execute=True):
                     result = sub.re_run()

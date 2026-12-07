@@ -183,14 +183,22 @@ class TeamMaxSubmissionsTests(SubmissionTestCase):
 class SubmissionManagerTests(SubmissionTestCase):
     def test_re_run_submission_keeps_same_row(self):
         sub = self.make_submission()
+
         with mock.patch('competitions.tasks._send_to_compute_worker'):
             sub.start()
             sub.refresh_from_db()
+
+            sub.status = Submission.FINISHED
+            sub.save(update_fields=['status'])
+
             with self.captureOnCommitCallbacks(execute=True):
                 result = sub.re_run()
+
         assert Submission.objects.count() == 1
         assert result.pk == sub.pk
-        assert result.owner == sub.owner and result.phase == sub.phase and result.data == sub.data
+        assert result.owner == sub.owner
+        assert result.phase == sub.phase
+        assert result.data == sub.data
 
     def test_cancel_submission_sets_status(self):
         sub = self.make_submission()
@@ -613,4 +621,13 @@ class ResubmitTests(SubmissionTestCase):
                 assert new_sub.task == new_task
                 assert not new_sub.is_specific_task_re_run
 
-                assert sub.re_run().task == sub.task
+                sub.refresh_from_db()
+                sub.status = Submission.FINISHED
+                sub.save(update_fields=['status'])
+
+                with self.captureOnCommitCallbacks(execute=True):
+                    result = sub.re_run()
+
+                assert result is not None
+                assert result.pk == sub.pk
+                assert result.task == sub.task
