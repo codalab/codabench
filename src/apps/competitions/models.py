@@ -724,10 +724,50 @@ class Submission(models.Model):
         sub.selected_groups.set(self.selected_groups.all())
         return sub.run()
 
+    @property
+    def can_migrate(self):
+        """
+        A standalone submission can migrate when it is Finished.
+
+        A parent submission can migrate when all its non-deleted
+        children are terminal and at least one is Finished.
+        """
+        if self.is_soft_deleted or self.parent_id:
+            return False
+
+        if not self.has_children:
+            return self.status == Submission.FINISHED
+
+        statuses = {
+            child.status
+            for child in self.children.all()
+            if not child.is_soft_deleted
+        }
+
+        return (
+            Submission.FINISHED in statuses
+            and all(
+                status in (
+                    Submission.FINISHED,
+                    Submission.FAILED,
+                    Submission.CANCELLED,
+                )
+                for status in statuses
+            )
+        )
+
     def migrate_to(self, destination_phase, start=True):
+        self.refresh_from_db()
+
+        if not self.can_migrate:
+            return None
+
         pairs = []
         if self.has_children:
-            finished = self.children.filter(status=Submission.FINISHED, is_soft_deleted=False).order_by('pk')
+            finished = self.children.filter(
+                status=Submission.FINISHED,
+                is_soft_deleted=False
+            ).order_by('pk')
             dest_tasks = list(destination_phase.tasks.order_by('pk'))
             dest_pks = [t.pk for t in dest_tasks]
             source_pks = list(self.phase.tasks.order_by('pk').values_list('pk', flat=True))
@@ -815,12 +855,29 @@ class Submission(models.Model):
         - child: only this child is re-run, the parent is reset to wait for it
         - no children: the submission itself is re-run
         The `task` argument is kept for compatibility and ignored."""
+        if self.is_soft_deleted:
+            return None
+
         root = self.parent if self.parent_id else self
+
+        if root.is_soft_deleted:
+            return None
 
         if self.parent_id:
             targets = [self]
+
+        elif self.has_children:
+            targets = list(
+                self.children.filter(
+                    is_soft_deleted=False
+                ).order_by('pk')
+            )
+
+            if not targets:
+                return None
+
         else:
-            targets = list(self.children.all()) or [self]
+            targets = [self]
 
         if any(t.task_id is None for t in targets):
             logger.error(f"Cannot rerun `{self}` because a task is None (deleted)")
@@ -828,17 +885,28 @@ class Submission(models.Model):
 
         with transaction.atomic():
             # The family leaves the leaderboard: its scores are about to change
-            Submission.objects.filter(parent=root).update(leaderboard=None)
+            Submission.objects.filter(
+                parent=root,
+                is_soft_deleted=False
+            ).update(leaderboard=None)
 
             for target in targets:
                 target._reset_for_rerun()
 
             if self.parent_id:
-                # Child re-run: the parent waits for it, the siblings keep their scores
-                root._reset_for_rerun(status=Submission.SUBMITTED, shared_with_children=True)
-            elif targets != [self]:
-                # Parent re-run: all children are reset above, the parent waits for them
-                self._reset_for_rerun(status=Submission.SUBMITTED)
+                # Child re-run: the siblings keep their scores
+                root._reset_for_rerun(
+                    status=Submission.SUBMITTED,
+                    shared_with_children=True
+                )
+                root.check_child_submission_statuses()
+
+            elif self.has_children:
+                # Parent re-run: all non-deleted children are reset
+                self._reset_for_rerun(
+                    status=Submission.SUBMITTED
+                )
+                self.check_child_submission_statuses()
 
             if targets == [self]:
                 # no children: run the submission on its own task
@@ -849,59 +917,116 @@ class Submission(models.Model):
         return self
 
     def cancel(self, status=CANCELLED):
-        if self.status not in [Submission.CANCELLED, Submission.FAILED, Submission.FINISHED]:
-            if self.has_children:
-                for sub in self.children.all():
-                    sub.cancel(status=status)
+        if self.is_soft_deleted:
+            return False
+
+        if self.has_children:
+            cancelled = False
+
+            for child in self.children.filter(
+                is_soft_deleted=False
+            ).exclude(
+                status__in=(
+                    Submission.CANCELLED,
+                    Submission.FAILED,
+                    Submission.FINISHED,
+                )
+            ):
+                if child.cancel(status=status):
+                    cancelled = True
+
+            self.check_child_submission_statuses()
+
+            return cancelled
+
+        if self.status in (
+            Submission.CANCELLED,
+            Submission.FAILED,
+            Submission.FINISHED,
+        ):
+            return False
+
+        if self.celery_task_id:
             celery_app = app
-            # If a custom queue is set, we need to fetch the appropriate celery app
-            # NOTE: We fetch the queue from submission and not from competition to be sure that we are using the correct queue
-            # Originally we were using queue from the competition (self.phase.competition.queue)
             if self.queue:
                 celery_app = app_for_vhost(str(self.queue.vhost))
-            # We need to convert the UUID given by celery into a byte like object otherwise it won't work
-            celery_app.control.revoke(str(self.celery_task_id), terminate=True)
-            self.status = status
-            self.save()
-            return True
-        return False
+
+            celery_app.control.revoke(
+                str(self.celery_task_id),
+                terminate=True
+            )
+
+        self.status = status
+        self.save(update_fields=['status'])
+
+        if self.parent_id:
+            self.parent.check_child_submission_statuses()
+
+        return True
 
     def check_child_submission_statuses(self):
         """
-        Sets the status of this parent submission from the statuses of its children.
+        Synchronize the parent status with its non-deleted children.
 
-        A parent has one child per task, in phases with more than one task.
-
-        Nothing changes until every child is done (Finished, Failed or Cancelled).
-        Then the parent gets one status for all its children:
-            - Finished: if at least one child finished.
-            - Failed: if no child finished, but at least one failed.
-            - Cancelled: if all children were cancelled.
-
-        Examples, with 2 or more children:
-            all Finished                    -> Finished
-            all Failed                      -> Failed
-            all Cancelled                   -> Cancelled
-            Finished + Failed               -> Finished
-            Finished + Cancelled            -> Finished
-            Failed + Cancelled              -> Failed
-            Finished + Failed + Cancelled   -> Finished
-            Failed + Running                -> no change (a child is not done yet)
+        The parent is Finished when all children are terminal and
+        at least one child is Finished.
         """
-        statuses = list(self.children.values_list('status', flat=True))
-        done_statuses = [self.FINISHED, self.FAILED, self.CANCELLED]
-
-        # Wait until every child is done
-        if not all(status in done_statuses for status in statuses):
+        if not self.has_children or self.is_soft_deleted:
             return
 
-        if self.FINISHED in statuses:
-            self.status = self.FINISHED
-        elif self.FAILED in statuses:
-            self.status = self.FAILED
-        else:
-            self.status = self.CANCELLED
-        self.save()
+        with transaction.atomic():
+            parent = Submission.objects.select_for_update().get(pk=self.pk)
+
+            statuses = set(
+                parent.children.filter(
+                    is_soft_deleted=False
+                ).values_list('status', flat=True)
+            )
+
+            if not statuses:
+                new_status = Submission.CANCELLED
+
+            elif statuses == {Submission.SUBMITTING}:
+                new_status = Submission.SUBMITTING
+
+            elif statuses.issubset({
+                Submission.SUBMITTING,
+                Submission.SUBMITTED,
+            }):
+                new_status = Submission.SUBMITTED
+
+            elif any(
+                status not in (
+                    Submission.FINISHED,
+                    Submission.FAILED,
+                    Submission.CANCELLED,
+                )
+                for status in statuses
+            ):
+                new_status = Submission.RUNNING
+
+            elif Submission.FINISHED in statuses:
+                new_status = Submission.FINISHED
+
+            elif Submission.FAILED in statuses:
+                new_status = Submission.FAILED
+
+            else:
+                new_status = Submission.CANCELLED
+
+            if parent.status != new_status:
+                parent.status = new_status
+
+                update_fields = ['status']
+
+                if new_status == Submission.RUNNING and not parent.started_when:
+                    parent.started_when = now()
+                    update_fields.append('started_when')
+
+                parent.save(update_fields=update_fields)
+
+            self.status = parent.status
+            self.started_when = parent.started_when
 
     def calculate_scores(self):
         # leaderboards = self.phase.competition.leaderboards.all()
@@ -925,12 +1050,20 @@ class Submission(models.Model):
 
     @property
     def on_leaderboard(self):
-        on_leaderboard = False
-        if self.leaderboard:
-            on_leaderboard = True
-        elif self.has_children:
-            on_leaderboard = bool(self.children.first().leaderboard)
-        return on_leaderboard
+        if self.is_soft_deleted:
+            return False
+
+        if self.leaderboard_id:
+            return True
+
+        if self.has_children:
+            return any(
+                child.leaderboard_id is not None
+                for child in self.children.all()
+                if not child.is_soft_deleted
+            )
+
+        return False
 
 
 class CompetitionParticipant(models.Model):

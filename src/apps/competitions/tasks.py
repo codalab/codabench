@@ -1,4 +1,5 @@
-import asyncio
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
 import logging
 import os
 import re
@@ -179,10 +180,14 @@ def _send_to_compute_worker(submission, is_scoring):
         )
         submission.save(update_fields=["status", "status_details"])
 
+        if submission.parent_id:
+            submission.parent.check_child_submission_statuses()
+
         logger.error(
             "Submission %s rejected: HITL requires a private compute worker.",
             submission.id,
         )
+
         return
 
     run_args = {
@@ -275,8 +280,11 @@ def _send_to_compute_worker(submission, is_scoring):
     for detail_name in detail_names:
         run_args[detail_name] = create_detailed_output_file(detail_name, submission)
 
-    logger.info(f"Task data for submission id = {submission.id}")
-    logger.info(run_args)
+    logger.info(
+        "Preparing compute worker task for submission %s (scoring=%s)",
+        submission.id,
+        is_scoring,
+    )
 
     # Pad timelimit so worker has time to cleanup
     time_padding = 60 * 20
@@ -305,6 +313,9 @@ def _send_to_compute_worker(submission, is_scoring):
     if submission.status == Submission.SUBMITTING:
         submission.status = Submission.SUBMITTED
         submission.save(update_fields=["status"])
+
+        if submission.parent_id:
+            submission.parent.check_child_submission_statuses()
 
     def _enqueue_after_commit():
         # priority of scoring tasks is higher, we don't want to wait around for
@@ -353,25 +364,29 @@ def run_submission(submission_pk, tasks=None, is_scoring=False, group_ids=None, 
 
 
 def send_submission_message(submission, data):
-    from channels.layers import get_channel_layer
-
     channel_layer = get_channel_layer()
-    user = submission.owner
-    asyncio.get_event_loop().run_until_complete(
-        channel_layer.group_send(
-            f"submission_listening_{user.pk}",
-            {
-                "type": "submission.message",
-                "text": data,
-                "submission_id": submission.pk,
-            },
-        )
+
+    async_to_sync(channel_layer.group_send)(
+        f"submission_listening_{submission.owner_id}",
+        {
+            "type": "submission.message",
+            "text": data,
+            "submission_id": submission.pk,
+        },
     )
 
 
 def send_parent_status(submission):
-    """Helper function we can mock in tests, instead of having to do async mocks."""
-    send_submission_message(submission, {"kind": "status_update", "status": "Running"})
+    """Send the persisted parent submission status."""
+    submission.refresh_from_db(fields=["status"])
+
+    send_submission_message(
+        submission,
+        {
+            "kind": "status_update",
+            "status": submission.status,
+        },
+    )
 
 
 def send_child_id(submission, child_id):
@@ -380,22 +395,41 @@ def send_child_id(submission, child_id):
 
 
 def _send_pending_children(parent):
-    """Sends to the compute worker every child of `parent` that is still waiting (Submitting).
+    """Send non-deleted children that are still waiting for execution."""
+    if parent.is_soft_deleted:
+        return
 
-    Each child is locked and its status re-checked before sending, so that two concurrent
-    runs (parent + child, or a double click) cannot send the same child twice.
-    """
     child_pks = list(
-        parent.children.filter(status=Submission.SUBMITTING)
+        parent.children.filter(
+            status=Submission.SUBMITTING,
+            is_soft_deleted=False,
+        )
         .order_by("pk")
         .values_list("pk", flat=True)
     )
+
     for child_pk in child_pks:
         with transaction.atomic():
-            child = Submission.objects.select_for_update().get(pk=child_pk)
-            if child.status != Submission.SUBMITTING:
+            locked_parent = Submission.objects.select_for_update().get(
+                pk=parent.pk
+            )
+
+            if locked_parent.is_soft_deleted:
+                return
+
+            child = Submission.objects.select_for_update().filter(
+                pk=child_pk,
+                parent=locked_parent,
+                is_soft_deleted=False,
+            ).first()
+
+            if child is None or child.status != Submission.SUBMITTING:
                 continue
+
             _send_to_compute_worker(child, is_scoring=False)
+
+    parent.check_child_submission_statuses()
+    send_parent_status(parent)
 
 
 @app.task(queue="site-worker", soft_time_limit=60)
@@ -422,7 +456,20 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
         *prefetch_models
     )
 
-    submission = qs.get(pk=submission_pk)
+    submission = qs.filter(
+        pk=submission_pk,
+        is_soft_deleted=False,
+    ).first()
+
+    if submission is None:
+        logger.warning(
+            "Submission %s does not exist or has been deleted.",
+            submission_pk,
+        )
+        return
+
+    if submission.parent_id and submission.parent.is_soft_deleted:
+        return
 
     # ── HUMAN IN THE LOOP SECURE (private CW only)
     if is_scoring and submission.phase.competition.enable_human_in_the_loop:
@@ -438,13 +485,32 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
                 "private compute queue is configured. Contact the organizer."
             )
             submission.save(update_fields=["status", "status_details"])
+
+            if submission.parent_id:
+                submission.parent.check_child_submission_statuses()
+
             return
 
     # ── ATOMIC MANUAL RUN: run a single, already created, child submission.
     if submission.parent_id is not None and not is_scoring:
         if not create_only:
             with transaction.atomic():
-                child = Submission.objects.select_for_update().get(pk=submission.pk)
+                parent = Submission.objects.select_for_update().get(
+                    pk=submission.parent_id
+                )
+
+                if parent.is_soft_deleted:
+                    return
+
+                child = Submission.objects.select_for_update().filter(
+                    pk=submission.pk,
+                    parent=parent,
+                    is_soft_deleted=False,
+                ).first()
+
+                if child is None:
+                    return
+
                 if child.status == Submission.SUBMITTING:
                     _send_to_compute_worker(child, is_scoring=False)
                 else:
@@ -452,11 +518,20 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
                         f"Child submission {child.pk} not sent: "
                         f"status is '{child.status}', expected 'Submitting'"
                     )
+
+            send_parent_status(parent)
+
         return
 
     # ── MANUAL RUN OF A PARENT WHOSE CHILDREN ALREADY EXIST (created with create_only=True)
-    # We check that children really exist (and not `has_children`): re_run() creates a new
-    # parent with has_children=True but without any child, they must be created below.
+    if submission.status in (
+        Submission.FINISHED,
+        Submission.FAILED,
+        Submission.CANCELLED,
+    ):
+        return
+
+    # Run an existing parent without recreating its children.
     if not is_scoring and submission.children.exists():
         if not create_only:
             _send_pending_children(submission)
@@ -484,7 +559,19 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
 
     if needs_children:
         if not tasks:
-            logger.error(f"Submission {submission_pk}: no task found, cannot create children")
+            submission.status = Submission.FAILED
+            submission.status_details = (
+                "No task found for this submission."
+            )
+            submission.save(update_fields=["status", "status_details"])
+
+            if submission.parent_id:
+                submission.parent.check_child_submission_statuses()
+
+            logger.error(
+                "Submission %s: no task found, cannot create children.",
+                submission_pk,
+            )
             return
 
         if is_multi_task and is_multi_queue:
@@ -503,9 +590,29 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
         )
 
         created_children = []
+
         with transaction.atomic():
+            submission = Submission.objects.select_for_update().get(
+                pk=submission.pk
+            )
+
+            if submission.is_soft_deleted or submission.status in (
+                Submission.FINISHED,
+                Submission.FAILED,
+                Submission.CANCELLED,
+            ):
+                return
+
+            if submission.children.exists():
+                if not create_only:
+                    transaction.on_commit(
+                        lambda: _send_pending_children(submission)
+                    )
+                return
+
             submission.has_children = True
-            submission.save()
+            submission.save(update_fields=["has_children"])
+
             for task, queue in combos:
                 child_sub = Submission(
                     owner=submission.owner,
@@ -521,11 +628,15 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
                 child_sub.save(ignore_submission_limit=True)
                 created_children.append(child_sub)
 
-        send_parent_status(submission)
+        submission.check_child_submission_statuses()
+
         for child_sub in created_children:
-            if not create_only:
-                _send_to_compute_worker(child_sub, is_scoring=False)
             send_child_id(submission, child_sub.id)
+
+        if not create_only:
+            _send_pending_children(submission)
+        else:
+            send_parent_status(submission)
 
     else:
         if create_only:
@@ -533,8 +644,21 @@ def _run_submission(submission_pk, task_pks=None, is_scoring=False, group_ids=No
 
         if not submission.task:
             if not tasks:
-                logger.error(f"Submission {submission_pk}: no task found, cannot run it")
+                submission.status = Submission.FAILED
+                submission.status_details = (
+                    "No task found for this submission."
+                )
+                submission.save(update_fields=["status", "status_details"])
+
+                if submission.parent_id:
+                    submission.parent.check_child_submission_statuses()
+
+                logger.error(
+                    "Submission %s: no task found, cannot run it.",
+                    submission_pk,
+                )
                 return
+
             submission.task = tasks[0]
             submission.save()
 
@@ -957,8 +1081,10 @@ def do_phase_migrations():
         created_by_migration__isnull=False,
         phase__competition__is_migrating=False,
         phase__start__lte=now(),
-        has_children=False,
-    ).filter(Q(phase__end__isnull=True) | Q(phase__end__gt=now()))
+        is_soft_deleted=False,
+    ).filter(
+        Q(phase__end__isnull=True) | Q(phase__end__gt=now())
+    )
 
     for submission in pending_submissions:
         try:
@@ -966,17 +1092,16 @@ def do_phase_migrations():
         except Exception:
             logger.exception(f"Could not start pending migrated submission {submission.pk}")
 
-    completed_statuses = [
+    running_migrated_subs = Submission.objects.filter(
+        phase__competition=OuterRef("pk"),
+        created_by_migration__isnull=False,
+        is_soft_deleted=False,
+    ).exclude(status__in=(
         Submission.FINISHED,
         Submission.FAILED,
         Submission.CANCELLED,
         Submission.NONE,
-    ]
-
-    running_migrated_subs = Submission.objects.filter(
-        phase__competition=OuterRef("pk"),
-        created_by_migration__isnull=False,
-    ).exclude(status__in=completed_statuses)
+    ))
 
     Competition.objects.filter(is_migrating=True).filter(
         ~Exists(running_migrated_subs)
@@ -1052,14 +1177,24 @@ def update_phase_statuses():
 @app.task(queue="site-worker")
 def submission_status_cleanup():
     submissions = Submission.objects.filter(
-        status=Submission.RUNNING, has_children=False
+        status=Submission.RUNNING,
+        has_children=False,
+        is_soft_deleted=False,
+        started_when__isnull=False,
     ).select_related("phase", "parent")
 
+    current_time = now()
+
     for sub in submissions:
-        if sub.started_when < now() - timedelta(
-            milliseconds=(3600000 * 24) + sub.phase.execution_time_limit
-        ):
-            if sub.parent is not None:
-                sub.parent.cancel(status=Submission.FAILED)
-            else:
-                sub.cancel(status=Submission.FAILED)
+        deadline = sub.started_when + timedelta(
+            days=1,
+            seconds=sub.phase.execution_time_limit,
+        )
+
+        if current_time > deadline:
+            logger.warning(
+                "Submission %s exceeded its execution deadline.",
+                sub.pk,
+            )
+
+            sub.cancel(status=Submission.FAILED)
