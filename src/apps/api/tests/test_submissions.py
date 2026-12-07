@@ -1451,7 +1451,7 @@ class SubmissionReRunTests(APITestCase):
         assert parent.task is None
         assert parent.owner == self.participant
         assert parent.organization == organization
-        assert parent.status == Submission.SUBMITTED
+        assert parent.status == Submission.SUBMITTING
 
         # Children are the same rows, reset, with a new secret
         assert set(parent.children.values_list('pk', flat=True)) == {c.pk for c in children}

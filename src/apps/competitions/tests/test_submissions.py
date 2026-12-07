@@ -200,10 +200,24 @@ class SubmissionManagerTests(SubmissionTestCase):
 
     def test_cancel_does_nothing_if_status_is_cancelled_failed_or_finished(self):
         sub = self.make_submission()
-        for status in ['Failed', 'Cancelled', 'Finished']:
+        for status in [
+            Submission.FAILED,
+            Submission.CANCELLED,
+            Submission.FINISHED,
+        ]:
             sub.status = status
-            assert not sub.cancel(), "Cancel returned True, meaning submission could be cancelled when it shouldn\'t"
-            assert sub.status == status, 'Status was changed and should not have been'
+            sub.save(update_fields=['status'])
+
+            assert not sub.cancel(), (
+                "Cancel returned True, meaning submission could be cancelled "
+                "when it shouldn't"
+            )
+
+            sub.refresh_from_db()
+
+            assert sub.status == status, (
+                'Status was changed and should not have been'
+            )
 
     def test_adding_submission_to_leaderboard_adds_all_children(self):
         parent_sub = SubmissionFactory(has_children=True)
@@ -518,7 +532,7 @@ class TestSubmissionTasks(SubmissionTestCase):
     def test_submissions_are_cancelled_if_running_24_hours_past_execution_time_limit(self):
         self.submission_fail, self.submission_pass = self.make_submission(), self.make_submission()
         self.submission_fail.status = self.submission_pass.status = Submission.RUNNING
-        self.submission_fail.started_when = timezone.now() - timedelta(milliseconds=(3600000 * 24) + self.submission_fail.phase.execution_time_limit)
+        self.submission_fail.started_when = timezone.now() - timedelta(days=1, seconds=self.submission_fail.phase.execution_time_limit + 1)
         self.submission_fail.save()
         self.submission_pass.save()
         submission_status_cleanup()
