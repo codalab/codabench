@@ -310,11 +310,15 @@ class SubmissionViewSet(ModelViewSet):
             if submission.phase.leaderboard.submission_rule != Leaderboard.ADD_DELETE_MULTIPLE:
                 Submission.objects.filter(phase=phase, owner=submission.owner).update(leaderboard=None)
             leaderboard = phase.leaderboard
+
             if submission.has_children:
-                Submission.objects.filter(parent=submission).update(leaderboard=leaderboard)
+                Submission.objects.filter(
+                    parent=submission,
+                    is_soft_deleted=False,
+                ).update(leaderboard=leaderboard)
             else:
                 submission.leaderboard = leaderboard
-                submission.save()
+                submission.save(update_fields=['leaderboard'])
 
         if request.method == 'DELETE':
             if submission.phase.leaderboard.submission_rule not in [Leaderboard.ADD_DELETE, Leaderboard.ADD_DELETE_MULTIPLE]:
@@ -328,12 +332,16 @@ class SubmissionViewSet(ModelViewSet):
     @action(detail=True, methods=('GET',))
     def cancel_submission(self, request, pk):
         submission = self.get_object()
+
         if not self.has_admin_permission(request.user, submission):
             if submission.owner != request.user:
                 raise PermissionDenied('You do not have permission to cancel submissions')
-        for child in submission.children.all():
-            child.cancel()
+
+        if submission.is_soft_deleted:
+            raise PermissionDenied('Cannot cancel a deleted submission')
+
         canceled = submission.cancel()
+
         return Response({'canceled': canceled})
 
     @action(detail=False, methods=('POST',))
@@ -348,21 +356,33 @@ class SubmissionViewSet(ModelViewSet):
     def run_submission(self, request, pk):
         submission = self.get_object()
 
-        # Only organizer of the competition can run the submission
         if not self.has_admin_permission(request.user, submission):
             raise PermissionDenied('You do not have permission to run this submission')
 
         if submission.is_soft_deleted:
             raise PermissionDenied('Cannot run a deleted submission')
 
-        if submission.children.exists():
-            has_pending_children = submission.children.filter(status=Submission.SUBMITTING).exists()
+        if submission.parent_id and submission.parent.is_soft_deleted:
+            raise PermissionDenied('Cannot run a child of a deleted submission')
+
+        if submission.has_children or submission.children.exists():
+            has_pending_children = submission.children.filter(
+                status=Submission.SUBMITTING,
+                is_soft_deleted=False,
+            ).exists()
+
             if not has_pending_children:
-                raise PermissionDenied('Cannot run a submission which has no child in submitting status')
+                raise PermissionDenied(
+                    'Cannot run a submission which has no non-deleted child in submitting status'
+                )
+
         elif submission.status != Submission.SUBMITTING:
-            raise PermissionDenied('Cannot run a submission which is not in submitting status')
+            raise PermissionDenied(
+                'Cannot run a submission which is not in submitting status'
+            )
 
         submission.run()
+
         return Response({'id': submission.id})
 
     @action(detail=True, methods=('POST',))
@@ -375,8 +395,17 @@ class SubmissionViewSet(ModelViewSet):
         if submission.is_soft_deleted:
             raise PermissionDenied('Cannot re-run a deleted submission')
 
-        if submission.status not in Submission.RERUNNABLE_STATUSES:
-            raise PermissionDenied('Only Finished, Failed or Cancelled submissions can be re-run')
+        if submission.parent_id and submission.parent.is_soft_deleted:
+            raise PermissionDenied('Cannot re-run a child of a deleted submission')
+
+        if submission.status not in (
+            Submission.FINISHED,
+            Submission.FAILED,
+            Submission.CANCELLED,
+        ):
+            raise PermissionDenied(
+                'Only Finished, Failed or Cancelled submissions can be re-run'
+            )
 
         if submission.re_run() is None:
             return Response({
@@ -387,12 +416,42 @@ class SubmissionViewSet(ModelViewSet):
 
     @action(detail=False, methods=('POST',))
     def re_run_many_submissions(self, request):
-        qs = list(self.get_queryset().filter(is_soft_deleted=False))
-        selected = {s.pk for s in qs}
-        for submission in qs:
-            if submission.parent_id in selected:
-                continue
+        submissions = list(
+            self.get_queryset().filter(is_soft_deleted=False)
+        )
+
+        selected = {submission.pk for submission in submissions}
+
+        targets = [
+            submission
+            for submission in submissions
+            if submission.parent_id not in selected
+        ]
+
+        # Validate all targets before starting any re-run.
+        for submission in targets:
+            if not self.has_admin_permission(request.user, submission):
+                raise PermissionDenied(
+                    'You do not have permission to re-run submissions'
+                )
+
+            if submission.parent_id and submission.parent.is_soft_deleted:
+                raise PermissionDenied(
+                    'Cannot re-run a child of a deleted submission'
+                )
+
+            if submission.status not in (
+                Submission.FINISHED,
+                Submission.FAILED,
+                Submission.CANCELLED,
+            ):
+                raise PermissionDenied(
+                    'Only Finished, Failed or Cancelled submissions can be re-run'
+                )
+
+        for submission in targets:
             submission.re_run()
+
         return Response({})
 
     def get_resubmittable(self, submission):
@@ -433,8 +492,16 @@ class SubmissionViewSet(ModelViewSet):
         if submission.parent_id is not None:
             raise PermissionDenied('Only parent submissions can be migrated individually')
 
-        if submission.status != Submission.FINISHED:
-            raise PermissionDenied('Cannot migrate a submission that has not finished processing')
+        if submission.is_soft_deleted:
+            raise PermissionDenied('Cannot migrate a deleted submission')
+
+        if not submission.can_migrate:
+            raise PermissionDenied(
+                'Cannot migrate this submission: all non-deleted children must be '
+                'Finished, Failed or Cancelled, with at least one Finished child'
+                if submission.has_children
+                else 'Cannot migrate a submission that has not finished processing'
+            )
 
         destination_phase_id = request.data.get('destination_phase_id')
         if not destination_phase_id:
@@ -449,12 +516,20 @@ class SubmissionViewSet(ModelViewSet):
         if destination_phase.pk == submission.phase_id:
             raise ValidationError('Destination phase must be different from the current one')
 
-        if destination_phase.end and destination_phase.end < now():
+        if destination_phase.end and destination_phase.end <= now():
             raise ValidationError('The destination phase has ended and cannot receive submissions')
 
-        new_submission = submission.migrate_to(destination_phase, start=destination_phase.start <= now())
+        new_submission = submission.migrate_to(
+            destination_phase,
+            start=destination_phase.start <= now(),
+        )
+
         if new_submission is None:
-            raise ValidationError('No finished child submission to migrate')
+            raise ValidationError(
+                'Submission is no longer eligible for migration or no finished '
+                'child matches the destination phase tasks'
+            )
+
         return Response({'id': new_submission.id})
 
     @action(detail=False, methods=('POST',))
@@ -466,9 +541,12 @@ class SubmissionViewSet(ModelViewSet):
         if not destination_phase_id:
             raise ValidationError('destination_phase_id is required')
 
-        destination_phase = get_object_or_404(Phase, pk=destination_phase_id)
-        submissions = Submission.objects.filter(
-            pk__in=pks).select_related('phase__competition')
+        destination_phase = get_object_or_404(
+            Phase,
+            pk=destination_phase_id,
+        )
+
+        submissions = Submission.objects.filter(pk__in=pks).select_related('phase__competition').prefetch_related('children')
 
         start_now = destination_phase.start <= now()
         migrated, skipped = [], []
@@ -482,21 +560,32 @@ class SubmissionViewSet(ModelViewSet):
                 reason = 'child submission'
             elif submission.is_soft_deleted:
                 reason = 'deleted submission'
-            elif submission.status != Submission.FINISHED:
-                reason = 'not finished'
+            elif not submission.can_migrate:
+                reason = 'not eligible for migration'
             elif destination_phase.pk == submission.phase_id:
                 reason = 'destination phase is the same as the current one'
-            elif destination_phase.end and destination_phase.end < now():
+            elif destination_phase.end and destination_phase.end <= now():
                 reason = 'destination phase has ended'
 
             if reason:
                 skipped.append({'id': submission.id, 'reason': reason})
                 continue
 
-            new_submission = submission.migrate_to(destination_phase, start=start_now)
+            new_submission = submission.migrate_to(
+                destination_phase,
+                start=start_now,
+            )
+
             if new_submission is None:
-                skipped.append({'id': submission.id, 'reason': 'no finished child submission'})
+                skipped.append({
+                    'id': submission.id,
+                    'reason': (
+                        'submission is no longer eligible for migration '
+                        'or no finished child matches the destination phase tasks'
+                    ),
+                })
                 continue
+
             migrated.append(new_submission.id)
 
         return Response({'migrated': migrated, 'skipped': skipped})

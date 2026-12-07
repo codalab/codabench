@@ -132,6 +132,22 @@ class SubmissionDeleter:
             'zips': zip_files,
         }
 
+    def _lock_submissions(self):
+        """Lock parent submissions before their children."""
+        list(
+            Submission.objects.select_for_update().filter(
+                Q(pk__in=self.parent_ids) |
+                Q(pk__in=self.submission_ids, parent__isnull=True)
+            ).order_by('pk').values_list('pk', flat=True)
+        )
+
+        list(
+            Submission.objects.select_for_update().filter(
+                pk__in=self.submission_ids,
+                parent__isnull=False,
+            ).order_by('pk').values_list('pk', flat=True)
+        )
+
     def delete(self):
         """Deletes the database records first, then the files."""
         # Get the file names now. After the records are deleted, we can't read them anymore.
@@ -139,8 +155,9 @@ class SubmissionDeleter:
 
         # Everything inside this block is deleted together. If one step fails, nothing is deleted.
         with transaction.atomic():
-            SubmissionScore.objects.filter(id__in=self.score_ids).delete()
+            self._lock_submissions()
 
+            SubmissionScore.objects.filter(id__in=self.score_ids).delete()
             # This also deletes the logs of the submissions.
             # It does not call Submission.delete(), so it does not come back to this class.
             # (A queryset delete never calls the model's delete():
@@ -172,6 +189,7 @@ class SubmissionDeleter:
 
         # Everything inside this block is done together. If one step fails, nothing is changed.
         with transaction.atomic():
+            self._lock_submissions()
             SubmissionScore.objects.filter(id__in=self.score_ids).delete()
             SubmissionDetails.objects.filter(submission__in=self.submission_ids).delete()
 
@@ -186,23 +204,61 @@ class SubmissionDeleter:
                 detailed_result_file_size=0,
                 data=None,
                 organization=None,
+                leaderboard=None,
                 is_soft_deleted=True,
                 soft_deleted_when=now(),
             )
 
             Data.objects.filter(id__in=self.zip_ids).delete()
 
+            self._update_parents()
+
             # Delete the files only after the records are really changed.
             # robust=True: if deleting the files fails, we log the error and the soft delete still succeeds.
             transaction.on_commit(lambda: self._delete_files(files), robust=True)
 
     def _update_parents(self):
-        """Updates the parents that lost a child (only after a hard delete)."""
-        for parent in Submission.objects.filter(id__in=self.parent_ids):
-            parent.has_children = parent.children.exists()
-            parent.save(update_fields=['has_children'])
-            if parent.has_children:
+        """Synchronize surviving parents after a soft or hard delete."""
+        from competitions.tasks import send_submission_message
+
+        parents = Submission.objects.filter(
+            id__in=self.parent_ids,
+            is_soft_deleted=False,
+        ).order_by('pk')
+
+        for parent in parents:
+            previous_status = parent.status
+            has_children = parent.children.exists()
+
+            if has_children:
+                if not parent.has_children:
+                    parent.has_children = True
+                    parent.save(update_fields=['has_children'])
+
                 parent.check_child_submission_statuses()
+
+            else:
+                parent.has_children = False
+                parent.status = Submission.CANCELLED
+                parent.leaderboard = None
+
+                parent.save(update_fields=[
+                    'has_children',
+                    'status',
+                    'leaderboard',
+                ])
+
+            if parent.status != previous_status:
+                transaction.on_commit(
+                    lambda parent=parent: send_submission_message(
+                        parent,
+                        {
+                            "kind": "status_update",
+                            "status": parent.status,
+                        },
+                    ),
+                    robust=True,
+                )
 
     def _delete_files(self, files):
         """
