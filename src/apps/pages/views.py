@@ -1,10 +1,11 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
-from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
+from django.core.paginator import Paginator
 from django.views.generic import TemplateView
 from django.db.models import Q
 
-from competitions.models import Submission
+from competitions.models import Competition, Submission
 from announcements.models import Announcement, NewsPost
+from queues.models import Queue
 from papers.models import Paper
 from pages.home_page import get_featured_benchmarks, get_popular_benchmarks, get_recent_benchmarks
 from pages.serializers import HomePageAnnouncementSerializer, HomePageNewsPostSerializer, HomePageBenchmarkSerializer
@@ -69,50 +70,60 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, *args, **kwargs):
 
-        show_child_submissions = self.request.GET.get('show_child_submissions', False)
+        show_child_submissions = (
+            self.request.GET.get('show_child_submissions', '').lower()
+            in ('true', '1', 'on')
+        )
         page = self.request.GET.get('page', 1)
         submissions_per_page = 50
 
-        # Start with an empty queryset
-        qs = Submission.objects.none()
-
         user = self.request.user
-        # Only if user is authenticated
-        if user.is_authenticated:
-            # If user is not super user then filter:
-            # - this user's own submissions
-            # - submissions running on competitions where the user is owner or collaborator
-            # - submissions running on queue where the user is owner or organizer
-            # NOTE: exclude all soft-deleted submissions
-            if not user.is_superuser:
-                qs = Submission.objects.filter(is_soft_deleted=False).filter(
-                    Q(owner=user) |
-                    Q(phase__competition__created_by=user) |
-                    Q(phase__competition__collaborators=user) |
-                    Q(queue__owner=user, queue__isnull=False) |
-                    Q(queue__organizers=user, queue__isnull=False)
-                ).distinct()
-            else:
-                qs = Submission.objects.filter(is_soft_deleted=False)
 
+        qs = Submission.objects.filter(is_soft_deleted=False)
+
+        if not user.is_superuser:
+            managed_competitions = Competition.objects.filter(
+                Q(created_by_id=user.pk) |
+                Q(collaborators=user)
+            ).order_by().values('pk')
+
+            managed_queues = Queue.objects.filter(
+                Q(owner_id=user.pk) |
+                Q(organizers=user)
+            ).order_by().values('pk')
+
+            qs = qs.filter(
+                Q(owner_id=user.pk) |
+                Q(phase__competition_id__in=managed_competitions) |
+                Q(queue_id__in=managed_queues)
+            )
         # Filter out child submissions i.e. submission has no parent
         if not show_child_submissions:
             qs = qs.filter(parent__isnull=True)
 
-        qs = qs.order_by('-created_when')
-        qs = qs.select_related('phase__competition', 'owner')
+        qs = qs.order_by('-created_when', '-id').select_related('phase__competition', 'owner', 'data', 'queue').only(
+            'id',
+            'parent_id',
+            'phase_id',
+            'phase__competition_id',
+            'phase__competition__title',
+            'owner_id',
+            'owner__username',
+            'owner__display_name',
+            'data_id',
+            'data__file_size',
+            'queue_id',
+            'queue__name',
+            'ingestion_worker_hostname',
+            'scoring_worker_hostname',
+            'created_when',
+            'status',
+        )
 
         # Paginate the queryset
         paginator = Paginator(qs, submissions_per_page)
 
-        try:
-            submissions = paginator.page(page)
-        except PageNotAnInteger:
-            # If page is not an integer, deliver the first page.
-            submissions = paginator.page(1)
-        except EmptyPage:
-            # If page is out of range, deliver last page of results.
-            submissions = paginator.page(paginator.num_pages)
+        submissions = paginator.get_page(page)
 
         context = super().get_context_data(*args, **kwargs)
         context['submissions'] = submissions

@@ -42,7 +42,7 @@
                         <td><a class="link-no-deco" target="_blank" href="./competitions/{{ submission.phase.competition.id }}">{{ submission.phase.competition.title }}</a></td>
                         <td>{{ submission.pk }}</td>
                         {% if show_child_submissions %}
-                            <td>{{ submission.parent.pk }}</td>
+                            <td>{{ submission.parent_id|default_if_none:"" }}</td>
                         {% endif %}
                         <td>{{ submission.file_size }}</td>
                         <td><a target="_blank" href="/user/{{ submission.owner.username }}/">{{ submission.owner_display_name }}</a></td>
