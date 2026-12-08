@@ -1835,10 +1835,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#for-apple-cpu-m1-m2-chips" class="md-nav__link">
+  <a href="#for-arm-cpus" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        For Apple CPU (M1, M2 chips)
+        For ARM CPUs
       </span>
     </span>
   </a>
@@ -3516,10 +3516,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#for-apple-cpu-m1-m2-chips" class="md-nav__link">
+  <a href="#for-arm-cpus" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        For Apple CPU (M1, M2 chips)
+        For ARM CPUs
       </span>
     </span>
   </a>
@@ -3633,6 +3633,7 @@ On a fresh installation, you will need to use the following command to get your 
 <div class="language-bash highlight"><span class="filename">Bash</span><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nb">cd</span><span class="w"> </span>codabench
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>cp<span class="w"> </span>.env_sample<span class="w"> </span>.env
 </span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>cp<span class="w"> </span>my-postgres_sample.conf<span class="w"> </span>my-postgres.conf
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>cp<span class="w"> </span>develop.yml<span class="w"> </span>compose.override.yml
 </span></code></pre></div>
 <p>Then edit the necessary settings inside. The most important are the database, storage, and Caddy/SSL settings in the <code>.env</code>. For a quick <strong>local</strong> setup, you should not need to edit these files. For a <a href="../How-to-deploy-Codabench-on-your-server/">public server deployment</a>, you will have to modify some settings.</p>
 <div class="admonition warning">
@@ -3694,16 +3695,9 @@ Here is a possible fix:</p>
 </ol>
 <h3 id="static-files-not-loading-on-local-setup">Static files not loading on local setup<a class="headerlink" href="#static-files-not-loading-on-local-setup" title="Permanent link">&para;</a></h3>
 <p>If static files are not loaded correctly, adding <code>DEBUG=True</code> to the <code>.env</code> file can help.</p>
-<h3 id="for-apple-cpu-m1-m2-chips">For Apple CPU (M1, M2 chips)<a class="headerlink" href="#for-apple-cpu-m1-m2-chips" title="Permanent link">&para;</a></h3>
-<p>Add a <code>compose.override.yml</code> file with the following content:</p>
-<div class="language-yaml highlight"><span class="filename">compose.override.yml</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nt">services</span><span class="p">:</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">  </span><span class="nt">django</span><span class="p">:</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">    </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">linux/arm64</span>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="w">  </span><span class="nt">site_worker</span><span class="p">:</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="w">    </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">linux/arm64</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="w">    </span><span class="nt">command</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">"celery</span><span class="nv"> </span><span class="s">-A</span><span class="nv"> </span><span class="s">celery_config</span><span class="nv"> </span><span class="s">worker</span><span class="nv"> </span><span class="s">-B</span><span class="nv"> </span><span class="s">-Q</span><span class="nv"> </span><span class="s">site-worker</span><span class="nv"> </span><span class="s">-l</span><span class="nv"> </span><span class="s">info</span><span class="nv"> </span><span class="s">-n</span><span class="nv"> </span><span class="s">site-worker@%n</span><span class="nv"> </span><span class="s">--concurrency=2"</span><span class="p p-Indicator">]</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="w">  </span><span class="nt">compute_worker</span><span class="p">:</span>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="w">    </span><span class="nt">platform</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">linux/arm64</span>
+<h3 id="for-arm-cpus">For ARM CPUs<a class="headerlink" href="#for-arm-cpus" title="Permanent link">&para;</a></h3>
+<p>Make sure to change the platform in your .env</p>
+<div class="language-ini highlight"><span class="filename">INI</span><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="na">PLATFORM</span><span class="o">=</span><span class="s">"linux/arm64"</span><span class="w"> </span><span class="c1"># instead of linux/amd64</span>
 </span></code></pre></div>
 <h3 id="storage">Storage<a class="headerlink" href="#storage" title="Permanent link">&para;</a></h3>
 <p>By default, Codabench uses a built-in MinIO container. Some users may want a different solution, such as S3 or Azure. The configuration will vary slightly for each different type of storage.</p>
