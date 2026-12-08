@@ -1,19 +1,370 @@
-.pagination-nav
-    padding 10px 0
+
+.server-status-page
     width 100%
-    margin-bottom 20px
-    display flex
-    justify-content center
-    align-items center
-    position relative
+    min-width 0
+    padding-bottom 24px
 
-.float-left
-    position absolute
-    left 0
+    .server-status-header
+        display flex
+        align-items center
+        justify-content space-between
+        flex-wrap wrap
+        gap 16px
+        margin-bottom 24px
 
-.float-right
-    position absolute
-    right 0
+        h1.ui.header
+            margin 0 0 6px
 
-.center
-    text-align center
+    .server-status-description
+        color #64748b
+        margin 0
+        font-size 14px
+
+    .server-status-actions
+        display flex
+        align-items center
+        justify-content flex-end
+        flex-wrap wrap
+        gap 12px
+
+    .server-status-refresh-state
+        flex-basis 100%
+        text-align right
+        font-size 11px
+        color #64748b
+        min-height 16px
+
+        &.refresh-error
+            color #b91c1c
+
+    .server-status-muted
+        color #64748b
+        font-size 12px
+
+    .server-status-metrics
+        display grid
+        grid-template-columns repeat(4, minmax(0, 1fr))
+        gap 12px
+        margin-bottom 16px
+
+    .server-status-metric
+        background #fff
+        border 1px solid #e2e8f0
+        border-radius 6px
+        padding 16px
+        min-width 0
+        display flex
+        flex-direction column
+        justify-content space-between
+        gap 10px
+
+        .metric-label
+            font-size 12px
+            font-weight 500
+            color #64748b
+
+        .metric-value
+            font-size 26px
+            line-height 1.2
+            font-weight 600
+            font-variant-numeric tabular-nums
+            overflow-wrap anywhere
+
+    .metric-total
+        .metric-value
+            color #334155
+
+    .metric-pending
+        .metric-value
+            color #b45309
+
+    .metric-running
+        .metric-value
+            color #2563eb
+
+    .metric-validation
+        .metric-value
+            color #7e22ce
+
+    .metric-finished
+        .metric-value
+            color #15803d
+
+    .metric-failed
+        .metric-value
+            color #dc2626
+
+    .metric-cancelled
+        .metric-value
+            color #64748b
+
+    .metric-stuck
+        .metric-value
+            color #64748b
+
+        &.has-anomalies
+            border-color #fecaca
+            background #fffafa
+
+            .metric-label
+            .metric-value
+                color #b91c1c
+
+    .server-status-other-count
+        color #64748b
+        font-size 12px
+        margin-bottom 12px
+
+    .server-status-section-header
+        display flex
+        align-items center
+        justify-content space-between
+        flex-wrap wrap
+        gap 12px
+
+        h3.ui.header
+            margin 0
+
+    .server-status-activity
+        border-radius 6px
+        box-shadow none
+        border 1px solid #e2e8f0
+        padding 18px
+        margin 0 0 20px
+
+    .server-status-activity-metrics
+        display flex
+        flex-wrap wrap
+        gap 32px
+        margin 20px 0
+
+        > div
+            display flex
+            flex-direction column
+            gap 6px
+
+            span
+                color #64748b
+                font-size 12px
+
+            strong
+                font-size 20px
+                color #334155
+                font-weight 600
+
+    .server-status-chart-container
+        position relative
+        height 210px
+        width 100%
+
+    .server-status-filters
+        border-radius 6px
+        border 1px solid #e2e8f0
+        box-shadow none
+        padding 18px
+        margin-bottom 24px
+
+        .field
+            min-width 0
+
+            > label
+                font-size 12px
+                color #475569
+
+    .server-status-filter-footer
+        display flex
+        align-items center
+        justify-content space-between
+        flex-wrap wrap
+        gap 16px
+        margin-top 8px
+
+    .server-status-filter-options
+        display flex
+        align-items center
+        flex-wrap wrap
+        gap 18px
+
+    .server-status-checkbox
+        display inline-flex
+        align-items center
+        gap 7px
+        font-size 13px
+        cursor pointer
+
+        input
+            margin 0
+            cursor pointer
+
+        i.icon
+            color #94a3b8
+            margin 0
+
+    .server-status-filter-actions
+        display flex
+        align-items center
+        gap 6px
+
+    .server-status-results-header
+        margin-bottom 12px
+
+    .server-status-table-container
+        width 100%
+        overflow-x auto
+        border 1px solid #e2e8f0
+        border-radius 6px
+
+    .server-status-table.ui.table
+        width 100%
+        min-width 1050px
+        margin 0
+        border 0
+        border-radius 0
+        font-size 12px
+
+        thead th
+            background #f8fafc
+            color #475569
+            font-size 11px
+            font-weight 600
+            white-space nowrap
+            padding 12px 10px
+
+        tbody td
+            padding 11px 10px
+            vertical-align middle
+
+        tbody tr:hover
+            background #f8fafc
+
+        tbody tr.server-status-stuck-row
+            background #fffaf5
+
+    .server-status-competition
+        min-width 150px
+        max-width 240px
+        overflow-wrap anywhere
+
+    .server-status-secondary-text
+        display block
+        color #94a3b8
+        font-size 11px
+        margin-top 4px
+
+    .server-status-id
+        font-variant-numeric tabular-nums
+        color #475569
+
+    .server-status-nowrap
+        white-space nowrap
+
+    .server-status-hostname
+        min-width 90px
+        max-width 180px
+        font-size 11px
+        color #64748b
+        overflow-wrap anywhere
+
+    .server-status-status-cell
+        min-width 140px
+
+    .server-status-badge
+        display inline-block
+        border-radius 4px
+        padding 4px 8px
+        font-size 11px
+        font-weight 600
+        white-space nowrap
+
+    .status-finished
+        background #dcfce7
+        color #166534
+
+    .status-failed
+        background #fee2e2
+        color #991b1b
+
+    .status-running
+        background #dbeafe
+        color #1d4ed8
+
+    .status-preparing
+        background #e0f2fe
+        color #0369a1
+
+    .status-pending
+        background #fef3c7
+        color #92400e
+
+    .status-validation
+        background #f3e8ff
+        color #7e22ce
+
+    .status-neutral
+        background #f1f5f9
+        color #475569
+
+    .server-status-anomaly
+        display block
+        margin-top 6px
+        color #b45309
+        font-size 11px
+        font-weight 500
+        white-space nowrap
+
+    .server-status-empty
+        display flex
+        flex-direction column
+        align-items center
+        justify-content center
+        gap 8px
+        padding 40px 20px
+        color #64748b
+
+        > i.icon
+            font-size 28px
+            color #94a3b8
+            margin-bottom 8px
+
+    .server-status-pagination
+        display flex
+        justify-content space-between
+        align-items center
+        flex-wrap wrap
+        gap 12px
+        padding 18px 0
+
+    .server-status-page-number
+        font-size 12px
+        color #64748b
+        font-variant-numeric tabular-nums
+
+@media (max-width: 1100px)
+    .server-status-page
+        .server-status-metrics
+            grid-template-columns repeat(2, minmax(0, 1fr))
+
+@media (max-width: 600px)
+    .server-status-page
+        .server-status-metrics
+            gap 8px
+
+        .server-status-metric
+            padding 12px
+
+            .metric-value
+                font-size 22px
+
+        .server-status-activity-metrics
+            gap 18px
+
+        .server-status-chart-container
+            height 180px
+
+        .server-status-filter-options
+            flex-direction column
+            align-items flex-start
+            gap 12px
+
+        .server-status-pagination
+            justify-content center
