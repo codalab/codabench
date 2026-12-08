@@ -727,11 +727,10 @@ class TaskSelectionTests(APITestCase):
 
         with mock.patch("competitions.tasks._send_to_compute_worker"):
             with self.captureOnCommitCallbacks(execute=True):
-                assert sub.re_run().pk == sub.pk
+                result = sub.re_run()
 
-        with mock.patch("competitions.tasks._send_to_compute_worker"):
-            with self.captureOnCommitCallbacks(execute=True):
-                assert sub.re_run().pk == sub.pk
+            assert result is not None
+            assert result.pk == sub.pk
 
     def test_cannot_select_tasks_on_wrong_phase(self):
         self.client.login(username="creator", password="creator")
@@ -766,7 +765,6 @@ class TaskSelectionTests(APITestCase):
 
                 assert len(children_before) == len(self.sorted_tasks)
 
-                # Simulate the completion of the mocked compute jobs.
                 sub.children.update(status=Submission.FINISHED)
                 sub.check_child_submission_statuses()
 
