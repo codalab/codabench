@@ -61,8 +61,8 @@
             <div class="pagination-nav">
                 {% if submissions.has_previous %}
                 <span class="float-left">
-                    <a class="ui button" href="?page=1{% if show_child_submissions %}&show_child_submissions={{ show_child_submissions }}{% endif %}">First</a>
-                    <a class="ui button" href="?page={{ submissions.previous_page_number }}{% if show_child_submissions %}&show_child_submissions={{ show_child_submissions }}{% endif %}">Previous</a>
+                    <a class="ui button" href="?page=1{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">First</a>
+                    <a class="ui button" href="?page={{ submissions.previous_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">Previous</a>
                 </span>
                 {% endif %}
                 
@@ -73,8 +73,8 @@
                 
                 {% if submissions.has_next %}
                 <span class="float-right">
-                    <a class="ui button" href="?page={{ submissions.next_page_number }}{% if show_child_submissions %}&show_child_submissions={{ show_child_submissions }}{% endif %}">Next</a>
-                <a class="ui button" href="?page={{ paginator.num_pages }}{% if show_child_submissions %}&show_child_submissions={{ show_child_submissions }}{% endif %}">Last</a>
+                    <a class="ui button" href="?page={{ submissions.next_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">Next</a>
+                    <a class="ui button" href="?page={{ paginator.num_pages }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">Last</a>
                 </span>
                 {% endif %}
 
@@ -93,6 +93,7 @@
                 } else {
                     url.searchParams.delete('show_child_submissions');
                 }
+                url.searchParams.delete('page');
                 window.location.href = url.toString();
             });
         });

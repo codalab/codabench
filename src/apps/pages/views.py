@@ -1,7 +1,7 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.paginator import Paginator
 from django.views.generic import TemplateView
-from django.db.models import Q
+from django.db.models import Q, Count
 
 from competitions.models import Competition, Submission
 from announcements.models import Announcement, NewsPost
@@ -68,6 +68,15 @@ class NewsView(TemplateView):
 class ServerStatusView(LoginRequiredMixin, TemplateView):
     template_name = 'pages/server_status.html'
 
+    @staticmethod
+    def is_valid_id(value):
+        return (
+            value.isascii()
+            and value.isdecimal()
+            and len(value) <= 19
+            and 0 < int(value) <= 2**63 - 1
+        )
+
     def get_context_data(self, *args, **kwargs):
 
         show_child_submissions = (
@@ -76,6 +85,10 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
         )
         page = self.request.GET.get('page', 1)
         submissions_per_page = 50
+
+        competition_id = self.request.GET.get('competition_id', '').strip()
+        status = self.request.GET.get('status', '').strip()
+        queue_id = self.request.GET.get('queue_id', '').strip()
 
         user = self.request.user
 
@@ -97,9 +110,70 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
                 Q(phase__competition_id__in=managed_competitions) |
                 Q(queue_id__in=managed_queues)
             )
-        # Filter out child submissions i.e. submission has no parent
+        # Filter out child submissions
         if not show_child_submissions:
             qs = qs.filter(parent__isnull=True)
+
+        # Available submission statuses
+        status_choices = Submission._meta.get_field('status').choices
+        valid_statuses = {value for value, label in status_choices}
+
+        # Available queues within the user's submission scope
+        available_queues = Queue.objects.filter(
+            pk__in=qs.order_by().values('queue_id')
+        ).order_by('name', 'pk').values('id', 'name')
+
+        # Filter by competition
+        if competition_id:
+            if self.is_valid_id(competition_id):
+                qs = qs.filter(phase__competition_id=int(competition_id))
+            else:
+                qs = qs.none()
+
+        # Filter by queue
+        if queue_id == 'default':
+            qs = qs.filter(queue__isnull=True)
+        elif queue_id:
+            if self.is_valid_id(queue_id):
+                qs = qs.filter(queue_id=int(queue_id))
+            else:
+                qs = qs.none()
+
+        # Keep the filtered scope for status counters and activity chart
+        filtered_qs = qs
+        status_counts = dict(
+            filtered_qs.order_by()
+            .values('status')
+            .annotate(count=Count('pk'))
+            .values_list('status', 'count')
+        )
+
+        submission_counts = {
+            'total': sum(status_counts.values()),
+            'pending': (
+                status_counts.get(Submission.SUBMITTING, 0)
+                + status_counts.get(Submission.SUBMITTED, 0)
+            ),
+            'running': (
+                status_counts.get(Submission.PREPARING, 0)
+                + status_counts.get(Submission.RUNNING, 0)
+                + status_counts.get(Submission.SCORING, 0)
+            ),
+            'awaiting_validation': status_counts.get(
+                Submission.AWAITING_VALIDATION, 0
+            ),
+            'finished': status_counts.get(Submission.FINISHED, 0),
+            'failed': status_counts.get(Submission.FAILED, 0),
+            'cancelled': status_counts.get(Submission.CANCELLED, 0),
+            'other': status_counts.get(Submission.NONE, 0),
+        }
+
+        # Filter by submission status
+        if status:
+            if status in valid_statuses:
+                qs = qs.filter(status=status)
+            else:
+                qs = qs.none()
 
         qs = qs.order_by('-created_when', '-id').select_related('phase__competition', 'owner', 'data', 'queue').only(
             'id',
@@ -129,6 +203,14 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
         context['submissions'] = submissions
         context['show_child_submissions'] = show_child_submissions
 
+        context['competition_id'] = competition_id
+        context['selected_status'] = status
+        context['selected_queue_id'] = queue_id
+        context['status_choices'] = status_choices
+        context['available_queues'] = available_queues
+        context['status_counts'] = status_counts
+        context['submission_counts'] = submission_counts
+
         for submission in context['submissions']:
             # Get filesize from each submissions's data
             if submission.data:
@@ -144,6 +226,10 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
         context['paginator'] = paginator
         context['is_paginated'] = paginator.num_pages > 1
+
+        pagination_params = self.request.GET.copy()
+        pagination_params.pop('page', None)
+        context['pagination_query'] = pagination_params.urlencode()
 
         return context
 
