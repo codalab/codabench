@@ -1,9 +1,8 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.paginator import Paginator
 from django.views.generic import TemplateView
-
-from django.db.models import BooleanField, Case, Count, DurationField, ExpressionWrapper, F, Q, Value, When
-from django.db.models.functions import Greatest, TruncHour
+from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, ExpressionWrapper, F, Q, Value, When
+from django.db.models.functions import Cast, Greatest, TruncHour
 from django.utils.timezone import now
 from django.http import JsonResponse
 from django.template.loader import render_to_string
@@ -98,7 +97,10 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
         execution_budget = ExpressionWrapper(
             (
-                F('phase__execution_time_limit')
+                Cast(
+                    F('phase__execution_time_limit'),
+                    output_field=BigIntegerField(),
+                )
                 + Value(cls.EXECUTION_TIME_PADDING)
             ) * Value(timedelta(seconds=1)),
             output_field=DurationField(),
