@@ -1,0 +1,68 @@
+<div id="server-status-counters">
+    {% include "pages/server_status/counters.html" %}
+</div>
+<div class="ui segment server-status-activity">
+
+    <div class="server-status-section-header">
+        <div>
+            <h3 class="ui header">Submission activity</h3>
+            <span class="server-status-muted">
+                Last 24 hourly buckets (UTC), including the current hour
+            </span>
+        </div>
+
+        <button type="button"
+                id="server-status-chart-toggle"
+                class="ui small basic icon button"
+                aria-label="Toggle submission activity chart"
+                aria-expanded="true"
+                aria-controls="server-status-chart-content">
+            <i class="chevron up icon"></i>
+        </button>
+    </div>
+
+    <div id="server-status-chart-content">
+
+        <div class="server-status-activity-metrics">
+
+            <div>
+                <span>Submissions</span>
+                <strong id="server-status-activity-total">
+                    {{ submission_activity.total }}
+                </strong>
+            </div>
+
+            <div>
+                <span>Average / hour</span>
+                <strong id="server-status-activity-average">
+                    {{ submission_activity.average }}
+                </strong>
+            </div>
+
+            <div>
+                <span>Peak / hour</span>
+                <strong id="server-status-activity-peak">
+                    {{ submission_activity.peak }}
+                </strong>
+            </div>
+
+        </div>
+
+        <div class="server-status-chart-container">
+            <canvas id="server-status-activity-chart"
+                    role="img"
+                    aria-label="Number of submissions created per hour in UTC">
+            </canvas>
+        </div>
+
+        <div id="server-status-chart-error"
+             class="server-status-muted"
+             hidden>
+            Submission activity chart is unavailable.
+        </div>
+
+    </div>
+
+    {{ submission_activity|json_script:"server-status-activity-data" }}
+
+</div>

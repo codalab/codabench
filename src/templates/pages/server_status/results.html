@@ -1,0 +1,223 @@
+
+<div class="server-status-section-header server-status-results-header">
+
+    <h3 class="ui header">Recent submissions</h3>
+
+    <span class="server-status-muted">
+        {% if paginator.count %}
+            Showing {{ submissions.start_index }}–{{ submissions.end_index }}
+            of {{ paginator.count }} submissions
+        {% else %}
+            0 submissions
+        {% endif %}
+    </span>
+
+</div>
+
+<div class="server-status-table-container">
+
+    <table class="ui compact celled table server-status-table">
+
+        <thead>
+            <tr>
+                <th>Competition</th>
+                <th>Submission PK</th>
+
+                {% if show_child_submissions %}
+                    <th>Parent PK</th>
+                {% endif %}
+
+                <th>Size</th>
+                <th>Submitter</th>
+                <th>Queue</th>
+                <th>Ingestion Hostname</th>
+                <th>Scoring Hostname</th>
+                <th>Submitted at</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            {% for submission in submissions %}
+
+                <tr {% if submission.is_potentially_stuck %}
+                        class="server-status-stuck-row"
+                    {% endif %}>
+
+                    <td class="server-status-competition">
+
+                        {% if submission.phase.competition_id %}
+                            <a class="link-no-deco"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               href="{% url 'competitions:detail' pk=submission.phase.competition_id %}">
+                                {{ submission.phase.competition.title }}
+                            </a>
+
+                            <span class="server-status-secondary-text">
+                                #{{ submission.phase.competition_id }}
+                            </span>
+                        {% else %}
+                            —
+                        {% endif %}
+
+                    </td>
+
+                    <td class="server-status-id">
+                        {{ submission.pk }}
+                    </td>
+
+                    {% if show_child_submissions %}
+                        <td class="server-status-id">
+                            {{ submission.parent_id|default_if_none:"—" }}
+                        </td>
+                    {% endif %}
+
+                    <td class="server-status-nowrap">
+                        {{ submission.file_size|default:"—" }}
+                    </td>
+
+                    <td>
+                        <a target="_blank"
+                           rel="noopener noreferrer"
+                           href="/user/{{ submission.owner.username }}/">
+                            {{ submission.owner_display_name }}
+                        </a>
+                    </td>
+
+                    <td>
+                        {% if submission.queue_id %}
+                            {{ submission.competition_queue }}
+                        {% else %}
+                            <span class="server-status-muted">Default</span>
+                        {% endif %}
+                    </td>
+
+                    <td class="server-status-hostname">
+                        {{ submission.ingestion_worker_hostname|default:"—" }}
+                    </td>
+
+                    <td class="server-status-hostname">
+                        {{ submission.scoring_worker_hostname|default:"—" }}
+                    </td>
+
+                    <td class="server-status-nowrap">
+                        <span title="{{ submission.created_when|date:'Y-m-d H:i:s T' }}">
+                            {{ submission.created_when|timesince }} ago
+                        </span>
+                    </td>
+
+                    <td class="server-status-status-cell">
+
+                        <span class="server-status-badge
+                            {% if submission.status == 'Finished' %}
+                                status-finished
+                            {% elif submission.status == 'Failed' %}
+                                status-failed
+                            {% elif submission.status == 'Running' or submission.status == 'Scoring' %}
+                                status-running
+                            {% elif submission.status == 'Preparing' %}
+                                status-preparing
+                            {% elif submission.status == 'Submitting' or submission.status == 'Submitted' %}
+                                status-pending
+                            {% elif submission.status == 'Awaiting validation' %}
+                                status-validation
+                            {% else %}
+                                status-neutral
+                            {% endif %}">
+
+                            {{ submission.status }}
+
+                        </span>
+
+                        {% if submission.is_potentially_stuck %}
+                            <span class="server-status-anomaly"
+                                  title="Indicative monitoring threshold exceeded. This does not necessarily mean the submission is blocked.">
+                                <i class="warning sign icon"></i>
+                                Potentially stuck
+                            </span>
+                        {% endif %}
+
+                    </td>
+
+                </tr>
+
+            {% empty %}
+
+                <tr>
+                    <td colspan="{% if show_child_submissions %}10{% else %}9{% endif %}">
+                        <div class="server-status-empty">
+                            <i class="inbox icon"></i>
+                            <strong>No matching submissions</strong>
+                            <span>Try changing or resetting the filters.</span>
+                        </div>
+                    </td>
+                </tr>
+
+            {% endfor %}
+
+        </tbody>
+    </table>
+
+</div>
+
+{% if is_paginated %}
+
+    <div class="server-status-pagination">
+
+        <div class="ui small buttons">
+
+            {% if submissions.has_previous %}
+
+                <a class="ui basic button"
+                   href="?page=1{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">
+                    First
+                </a>
+
+                <a class="ui basic button"
+                   href="?page={{ submissions.previous_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">
+                    <i class="chevron left icon"></i>
+                    Previous
+                </a>
+
+            {% else %}
+
+                <button class="ui basic button" disabled>First</button>
+                <button class="ui basic button" disabled>Previous</button>
+
+            {% endif %}
+
+        </div>
+
+        <span class="server-status-page-number">
+            Page {{ submissions.number }} of {{ paginator.num_pages }}
+        </span>
+
+        <div class="ui small buttons">
+
+            {% if submissions.has_next %}
+
+                <a class="ui basic button"
+                   href="?page={{ submissions.next_page_number }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">
+                    Next
+                    <i class="chevron right icon"></i>
+                </a>
+
+                <a class="ui basic button"
+                   href="?page={{ paginator.num_pages }}{% if pagination_query %}&amp;{{ pagination_query }}{% endif %}">
+                    Last
+                </a>
+
+            {% else %}
+
+                <button class="ui basic button" disabled>Next</button>
+                <button class="ui basic button" disabled>Last</button>
+
+            {% endif %}
+
+        </div>
+
+    </div>
+
+{% endif %}

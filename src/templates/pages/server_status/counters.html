@@ -1,0 +1,73 @@
+
+<div class="server-status-metrics">
+
+    <div class="server-status-metric metric-total">
+        <div class="metric-label">Total submissions</div>
+        <div class="metric-value">
+            {{ submission_counts.total }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-pending"
+         title="Submitting and Submitted">
+        <div class="metric-label">Pending</div>
+        <div class="metric-value">
+            {{ submission_counts.pending }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-running"
+         title="Preparing, Running and Scoring">
+        <div class="metric-label">Running</div>
+        <div class="metric-value">
+            {{ submission_counts.running }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-validation">
+        <div class="metric-label">Awaiting validation</div>
+        <div class="metric-value">
+            {{ submission_counts.awaiting_validation }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-finished">
+        <div class="metric-label">Finished</div>
+        <div class="metric-value">
+            {{ submission_counts.finished }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-failed">
+        <div class="metric-label">Failed</div>
+        <div class="metric-value">
+            {{ submission_counts.failed }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-cancelled">
+        <div class="metric-label">Cancelled</div>
+        <div class="metric-value">
+            {{ submission_counts.cancelled }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-stuck
+                {% if submission_counts.potentially_stuck %}has-anomalies{% endif %}"
+         title="Submissions exceeding indicative monitoring thresholds">
+        <div class="metric-label">
+            <i class="warning sign icon"></i>
+            Potentially stuck
+        </div>
+        <div class="metric-value">
+            {{ submission_counts.potentially_stuck }}
+        </div>
+    </div>
+
+</div>
+
+{% if submission_counts.other %}
+    <div class="server-status-other-count">
+        Other statuses: {{ submission_counts.other }}
+    </div>
+{% endif %}
