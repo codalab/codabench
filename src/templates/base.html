@@ -178,6 +178,7 @@
                 let urlParam = "?phase=" + phase_id
                 return urlBase.slice(0, -1) + ".json" + urlParam
             },
+            COMPETITIONS_PUBLIC: "{% url 'competitions:public' %}",
             // External Competitions - empty string when the feature is disabled
             EXTERNAL_COMPETITIONS_PUBLIC: "{% if EXTERNAL_COMPETITIONS_ENABLED %}{% url 'external_competitions:public' %}{% endif %}",
             // Forums

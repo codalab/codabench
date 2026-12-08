@@ -459,7 +459,11 @@ class PublicCompetitionsTagFilterTests(TestCase):
             ("Audio", False),
             ("NLP", False),
         ]
-        assert '<span class="bc-tag bc-tag-match" title="Conference">NeurIPS</span>' in response.content.decode()
+        expected_url = f"{reverse('competitions:public')}?tags={self.neurips.id}"
+        assert (
+            f'<a class="bc-tag bc-tag-match" href="{expected_url}" style="--tag-color: {self.conference.color};" title="Conference">NeurIPS</a>'
+            in response.content.decode()
+        )
 
     def test_tag_dropdowns_list_the_categories_and_tick_the_selected_tags(self):
         """

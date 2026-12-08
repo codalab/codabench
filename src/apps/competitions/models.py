@@ -5,6 +5,7 @@ import io
 import botocore.exceptions
 from django.conf import settings
 from django.core.files.base import ContentFile
+from django.core.validators import RegexValidator
 from django.db import models, transaction
 from django.db.models import Q
 from django.urls import reverse
@@ -24,8 +25,19 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+hex_color_validator = RegexValidator(
+    regex=r'^#[0-9A-Fa-f]{6}$',
+    message="Color must be a valid hex code (e.g. #2185d0).",
+)
+
+
 class TagCategory(models.Model):
     name = models.CharField(max_length=256, unique=True, default="Other")
+    color = models.CharField(
+        max_length=7,
+        default="#f1f4f7",
+        validators=[hex_color_validator]
+    )
 
     class Meta:
         verbose_name_plural = "Tag categories"
