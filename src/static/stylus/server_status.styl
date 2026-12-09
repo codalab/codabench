@@ -1,4 +1,7 @@
 
+body.server-status-chart-open
+    overflow hidden
+
 .server-status-page
     width 100%
     min-width 0
@@ -40,6 +43,11 @@
     .server-status-muted
         color #64748b
         font-size 12px
+
+    .server-status-organization
+        min-width 120px
+        max-width 200px
+        overflow-wrap anywhere
 
     .server-status-metrics
         display grid
@@ -131,6 +139,103 @@
         border 1px solid #e2e8f0
         padding 18px
         margin 0 0 20px
+
+    .server-status-activity-controls
+        margin-top 18px
+        padding-bottom 14px
+        border-bottom 1px solid #e2e8f0
+
+        .field
+            margin-bottom 0
+
+            > label
+                font-size 12px
+                color #475569
+
+    .server-status-activity-toolbar
+        display flex
+        align-items flex-end
+        flex-wrap wrap
+        gap 16px
+
+    .server-status-activity-range-field
+        width 220px
+        max-width 100%
+
+    .server-status-activity-feedback
+        margin-left auto
+        display flex
+        flex-direction column
+        align-items flex-end
+        gap 4px
+
+    .server-status-activity-state
+        font-size 11px
+        color #64748b
+        min-height 16px
+
+        &.refresh-error
+            color #b91c1c
+
+    .server-status-activity-custom
+        display flex
+        align-items flex-end
+        flex-wrap wrap
+        gap 12px
+        margin-top 14px
+
+        &[hidden]
+            display none
+
+        .field
+            flex 1 1 160px
+            max-width 220px
+
+        .ui.button
+            margin 0
+
+    .server-status-chart-actions
+        display flex
+        align-items center
+        gap 4px
+
+        .ui.button
+            margin 0
+
+    .server-status-chart-type-field
+        flex 0 0 auto
+
+    .server-status-activity.server-status-activity-expanded
+        position fixed
+        top 20px
+        right 20px
+        bottom 20px
+        left 20px
+        z-index 10000
+        margin 0
+        padding 24px
+        overflow-y auto
+        background #fff
+        box-shadow 0 0 0 100vmax rgba(15, 23, 42, .65)
+        display flex
+        flex-direction column
+
+        #server-status-chart-content
+            flex 1 1 auto
+            min-height 0
+            display flex
+            flex-direction column
+
+        .server-status-chart-container
+            flex 1 1 auto
+            min-height 280px
+            height 0
+
+        .server-status-activity-metrics
+            flex-shrink 0
+
+        .server-status-activity-controls
+            flex-shrink 0
 
     .server-status-activity-metrics
         display flex
@@ -368,3 +473,29 @@
 
         .server-status-pagination
             justify-content center
+
+        .server-status-activity-range-field
+            width 100%
+
+        .server-status-activity-feedback
+            margin-left 0
+            flex-basis 100%
+            align-items flex-start
+
+        .server-status-activity-custom
+            .field
+                flex-basis 100%
+                max-width none
+
+            .ui.button
+                width 100%
+
+        .server-status-chart-type-field
+            width 100%
+
+        .server-status-activity.server-status-activity-expanded
+            top 8px
+            right 8px
+            bottom 8px
+            left 8px
+            padding 14px

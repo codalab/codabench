@@ -29,6 +29,7 @@
 
                 <th>Size</th>
                 <th>Submitter</th>
+                <th>Organization</th>
                 <th>Queue</th>
                 <th>Ingestion Hostname</th>
                 <th>Scoring Hostname</th>
@@ -84,6 +85,18 @@
                            href="/user/{{ submission.owner.username }}/">
                             {{ submission.owner_display_name }}
                         </a>
+                    </td>
+
+                    <td class="server-status-organization">
+                        {% if submission.organization_id %}
+                            <a href="{% url 'profiles:organization_profile' pk=submission.organization_id %}"
+                            target="_blank"
+                            rel="noopener noreferrer">
+                                {{ submission.organization.name }}
+                            </a>
+                        {% else %}
+                            <span class="server-status-muted">—</span>
+                        {% endif %}
                     </td>
 
                     <td>
@@ -146,7 +159,7 @@
             {% empty %}
 
                 <tr>
-                    <td colspan="{% if show_child_submissions %}10{% else %}9{% endif %}">
+                    <td colspan="{% if show_child_submissions %}11{% else %}10{% endif %}">
                         <div class="server-status-empty">
                             <i class="inbox icon"></i>
                             <strong>No matching submissions</strong>

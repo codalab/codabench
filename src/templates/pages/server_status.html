@@ -90,12 +90,35 @@
                         </option>
 
                         {% for queue in available_queues %}
-                            <option value="{{ queue.id }}"
-                                {% if selected_queue_id == queue.id|stringformat:"s" %}selected{% endif %}>
-                                {{ queue.name }}
-                            </option>
+                        <option value="{{ queue.id }}" {% if selected_queue_id == queue.id|stringformat:"s" %}selected{% endif %}>
+                            {{ queue.name }}
+                        </option>
                         {% endfor %}
                     </select>
+                </div>
+
+            </div>
+
+            <div class="two fields">
+
+                <div class="field">
+                    <label for="server-status-username">User</label>
+                    <input type="text"
+                           id="server-status-username"
+                           name="username"
+                           maxlength="50"
+                           placeholder="Username or display name"
+                           value="{{ selected_username }}">
+                </div>
+
+                <div class="field">
+                    <label for="server-status-organization">Organization</label>
+                    <input type="text"
+                           id="server-status-organization"
+                           name="organization"
+                           maxlength="100"
+                           placeholder="Organization name"
+                           value="{{ selected_organization }}">
                 </div>
 
             </div>

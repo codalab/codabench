@@ -1,8 +1,8 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.paginator import Paginator
 from django.views.generic import TemplateView
-from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, ExpressionWrapper, F, Q, Value, When
-from django.db.models.functions import Cast, Greatest, TruncHour
+from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, ExpressionWrapper, F, Q, Value, When, Min
+from django.db.models.functions import Cast, Greatest, TruncHour, TruncDay, TruncWeek, TruncMonth, TruncYear
 from django.utils.timezone import now
 from django.http import JsonResponse
 from django.template.loader import render_to_string
@@ -16,7 +16,7 @@ from pages.home_page import get_featured_benchmarks, get_popular_benchmarks, get
 from pages.serializers import HomePageAnnouncementSerializer, HomePageNewsPostSerializer, HomePageBenchmarkSerializer
 
 from utils.data import pretty_bytes
-from datetime import timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 
 class HomeView(TemplateView):
@@ -80,7 +80,43 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
     EXECUTION_TIME_PADDING = 20 * 60
     HITL_SCORING_TIME_LIMIT = 25 * 60 * 60
-    ACTIVITY_HOURS = 24
+    ACTIVITY_DEFAULT_RANGE = '24h'
+    ACTIVITY_MAX_POINTS = 120
+
+    ACTIVITY_RANGES = {
+        '24h': ('hour', 24),
+        '7d': ('day', 7),
+        '30d': ('day', 30),
+        '90d': ('day', 90),
+        '6m': ('week', 27),
+        '1y': ('month', 12),
+        '3y': ('month', 36),
+        '5y': ('month', 60),
+    }
+
+    ACTIVITY_TRUNC_FUNCTIONS = {
+        'hour': TruncHour,
+        'day': TruncDay,
+        'week': TruncWeek,
+        'month': TruncMonth,
+        'year': TruncYear,
+    }
+
+    ACTIVITY_LABEL_FORMATS = {
+        'hour': '%H:%M',
+        'day': '%d %b',
+        'week': '%d %b %Y',
+        'month': '%b %Y',
+        'year': '%Y',
+    }
+
+    POTENTIALLY_STUCK_STATUSES = (
+        Submission.SUBMITTING,
+        Submission.SUBMITTED,
+        Submission.PREPARING,
+        Submission.RUNNING,
+        Submission.SCORING,
+    )
 
     @staticmethod
     def is_valid_id(value):
@@ -196,171 +232,506 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             )
         )
 
-    @classmethod
-    def get_submission_activity(cls, queryset):
-        current_time = now().astimezone(timezone.utc)
+    @staticmethod
+    def truncate_activity_datetime(value, granularity):
+        value = value.astimezone(timezone.utc)
 
-        current_hour = current_time.replace(
+        if granularity == 'hour':
+            return value.replace(
+                minute=0,
+                second=0,
+                microsecond=0,
+            )
+
+        value = value.replace(
+            hour=0,
             minute=0,
             second=0,
             microsecond=0,
         )
 
-        start_hour = current_hour - timedelta(
-            hours=cls.ACTIVITY_HOURS - 1
+        if granularity == 'day':
+            return value
+
+        if granularity == 'week':
+            return value - timedelta(days=value.weekday())
+
+        if granularity == 'month':
+            return value.replace(day=1)
+
+        if granularity == 'year':
+            return value.replace(month=1, day=1)
+
+        raise ValueError('Invalid activity granularity')
+
+    @staticmethod
+    def shift_activity_datetime(value, granularity, offset):
+        if granularity == 'hour':
+            return value + timedelta(hours=offset)
+
+        if granularity == 'day':
+            return value + timedelta(days=offset)
+
+        if granularity == 'week':
+            return value + timedelta(weeks=offset)
+
+        if granularity == 'month':
+            month_index = value.year * 12 + value.month - 1 + offset
+            year, month = divmod(month_index, 12)
+
+            return value.replace(
+                year=year,
+                month=month + 1,
+                day=1,
+            )
+
+        if granularity == 'year':
+            return value.replace(
+                year=value.year + offset,
+                month=1,
+                day=1,
+            )
+
+        raise ValueError('Invalid activity granularity')
+
+    @classmethod
+    def get_submission_activity(
+        cls,
+        queryset,
+        activity_range=None,
+        activity_start=None,
+        activity_end=None,
+    ):
+        if activity_range is None:
+            activity_range = cls.ACTIVITY_DEFAULT_RANGE
+
+        config = cls.resolve_activity_range(
+            queryset,
+            activity_range,
+            activity_start,
+            activity_end,
         )
 
-        hourly_counts = dict(
+        start = config['start']
+        end = config['end']
+        granularity = config['granularity']
+        buckets = config['buckets']
+
+        trunc_function = cls.ACTIVITY_TRUNC_FUNCTIONS[granularity]
+
+        activity_counts = dict(
             queryset.filter(
-                created_when__gte=start_hour,
-                created_when__lte=current_time,
+                created_when__gte=start,
+                created_when__lt=end,
             )
             .order_by()
             .annotate(
-                hour=TruncHour(
+                bucket=trunc_function(
                     'created_when',
                     tzinfo=timezone.utc,
                 )
             )
-            .values('hour')
+            .values('bucket')
             .annotate(count=Count('pk'))
-            .values_list('hour', 'count')
+            .values_list('bucket', 'count')
         )
 
-        hours = [
-            start_hour + timedelta(hours=index)
-            for index in range(cls.ACTIVITY_HOURS)
+        counts = [
+            activity_counts.get(bucket, 0)
+            for bucket in buckets
         ]
 
-        counts = [
-            hourly_counts.get(hour, 0)
-            for hour in hours
-        ]
+        total = sum(counts)
+
+        label_format = cls.ACTIVITY_LABEL_FORMATS[granularity]
 
         return {
+            'range': activity_range,
+            'granularity': granularity,
+            'start': start.isoformat(),
+            'end': end.isoformat(),
+            'points': len(buckets),
             'labels': [
-                hour.strftime('%H:%M')
-                for hour in hours
+                bucket.strftime(label_format)
+                for bucket in buckets
             ],
             'timestamps': [
-                hour.isoformat()
-                for hour in hours
+                bucket.isoformat()
+                for bucket in buckets
             ],
             'counts': counts,
-            'total': sum(counts),
-            'average': round(sum(counts) / cls.ACTIVITY_HOURS, 1),
+            'total': total,
+            'average': (
+                round(total / len(counts), 1)
+                if counts
+                else 0
+            ),
             'peak': max(counts, default=0),
         }
 
-    def get_context_data(self, *args, **kwargs):
+    @classmethod
+    def get_activity_buckets(cls, start, end, granularity):
+        buckets = []
 
-        show_child_submissions = (
-            self.request.GET.get('show_child_submissions', '').lower()
-            in ('true', '1', 'on')
-        )
-        page = self.request.GET.get('page', 1)
-        submissions_per_page = 50
-
-        competition_id = self.request.GET.get('competition_id', '').strip()
-        status = self.request.GET.get('status', '').strip()
-        queue_id = self.request.GET.get('queue_id', '').strip()
-
-        stuck_only = (
-            self.request.GET.get('stuck_only', '').lower()
-            in ('true', '1', 'on')
+        current = cls.truncate_activity_datetime(
+            start,
+            granularity,
         )
 
+        while current < end:
+            buckets.append(current)
+
+            if len(buckets) > cls.ACTIVITY_MAX_POINTS:
+                return None
+
+            current = cls.shift_activity_datetime(
+                current,
+                granularity,
+                1,
+            )
+
+        return buckets
+
+    @classmethod
+    def get_activity_granularity(cls, start, end):
+        duration = end - start
+
+        if duration <= timedelta(days=2):
+            granularities = ('hour', 'day', 'week', 'month', 'year')
+
+        elif duration <= timedelta(days=90):
+            granularities = ('day', 'week', 'month', 'year')
+
+        elif duration <= timedelta(days=180):
+            granularities = ('week', 'month', 'year')
+
+        else:
+            granularities = ('month', 'year')
+
+        for granularity in granularities:
+            buckets = cls.get_activity_buckets(
+                start,
+                end,
+                granularity,
+            )
+
+            if buckets is not None:
+                return granularity, buckets
+
+        raise ValueError('Activity range is too large')
+
+    @classmethod
+    def resolve_activity_range(
+        cls,
+        queryset,
+        activity_range,
+        activity_start=None,
+        activity_end=None,
+    ):
+        current_time = now().astimezone(timezone.utc)
+
+        if activity_range in cls.ACTIVITY_RANGES:
+            granularity, points = cls.ACTIVITY_RANGES[activity_range]
+
+            current_bucket = cls.truncate_activity_datetime(
+                current_time,
+                granularity,
+            )
+
+            start = cls.shift_activity_datetime(
+                current_bucket,
+                granularity,
+                -(points - 1),
+            )
+
+            end = current_time
+
+            buckets = [
+                cls.shift_activity_datetime(
+                    start,
+                    granularity,
+                    index,
+                )
+                for index in range(points)
+            ]
+
+        elif activity_range == 'all':
+            earliest = queryset.filter(
+                created_when__lt=current_time,
+            ).aggregate(
+                earliest=Min('created_when')
+            )['earliest']
+
+            start = (
+                earliest.astimezone(timezone.utc)
+                if earliest
+                else current_time - timedelta(days=1)
+            )
+
+            end = current_time
+
+            granularity, buckets = cls.get_activity_granularity(
+                start,
+                end,
+            )
+
+        elif activity_range == 'custom':
+            if not activity_start or not activity_end:
+                raise ValueError('Start and end dates are required')
+
+            try:
+                start_date = date.fromisoformat(activity_start)
+                end_date = date.fromisoformat(activity_end)
+
+                start = datetime.combine(
+                    start_date,
+                    time.min,
+                    tzinfo=timezone.utc,
+                )
+
+                end = datetime.combine(
+                    end_date + timedelta(days=1),
+                    time.min,
+                    tzinfo=timezone.utc,
+                )
+
+            except (ValueError, OverflowError):
+                raise ValueError('Invalid activity dates')
+
+            if start_date > end_date:
+                raise ValueError('Start date must not exceed end date')
+
+            if (
+                start_date > current_time.date()
+                or end_date > current_time.date()
+            ):
+                raise ValueError('Activity dates must not be in the future')
+            end = min(end, current_time)
+
+            granularity, buckets = cls.get_activity_granularity(
+                start,
+                end,
+            )
+
+        else:
+            raise ValueError('Invalid activity range')
+
+        return {
+            'range': activity_range,
+            'start': start,
+            'end': end,
+            'granularity': granularity,
+            'buckets': buckets,
+        }
+
+    def get_submission_filters(self):
+        params = self.request.GET
+
+        return {
+            'competition_id': params.get('competition_id', '').strip(),
+            'status': params.get('status', '').strip(),
+            'queue_id': params.get('queue_id', '').strip(),
+            'username': params.get('username', '').strip(),
+            'organization': params.get('organization', '').strip(),
+            'show_child_submissions': (
+                params.get('show_child_submissions', '').lower()
+                in ('true', '1', 'on')
+            ),
+            'stuck_only': (
+                params.get('stuck_only', '').lower()
+                in ('true', '1', 'on')
+            ),
+        }
+
+    def get_submission_queryset(self, filters):
         user = self.request.user
 
         qs = Submission.objects.filter(is_soft_deleted=False)
 
         if not user.is_superuser:
             managed_competitions = Competition.objects.filter(
-                Q(created_by_id=user.pk) |
-                Q(collaborators=user)
+                Q(created_by_id=user.pk)
+                | Q(collaborators=user)
             ).order_by().values('pk')
 
             managed_queues = Queue.objects.filter(
-                Q(owner_id=user.pk) |
-                Q(organizers=user)
+                Q(owner_id=user.pk)
+                | Q(organizers=user)
             ).order_by().values('pk')
 
             qs = qs.filter(
-                Q(owner_id=user.pk) |
-                Q(phase__competition_id__in=managed_competitions) |
-                Q(queue_id__in=managed_queues)
+                Q(owner_id=user.pk)
+                | Q(phase__competition_id__in=managed_competitions)
+                | Q(queue_id__in=managed_queues)
             )
-        # Filter out child submissions
-        if not show_child_submissions:
+
+        if not filters['show_child_submissions']:
             qs = qs.filter(parent__isnull=True)
 
-        # Available submission statuses
-        status_choices = Submission._meta.get_field('status').choices
-        valid_statuses = {value for value, label in status_choices}
+        return qs
 
-        # Available queues within the user's submission scope
-        available_queues = Queue.objects.filter(
-            pk__in=qs.order_by().values('queue_id')
-        ).order_by('name', 'pk').values('id', 'name')
+    def apply_submission_filters(self, queryset, filters):
+        qs = queryset
+
+        competition_id = filters['competition_id']
+        queue_id = filters['queue_id']
+        username = filters['username']
+        organization = filters['organization']
 
         # Filter by competition
         if competition_id:
             if self.is_valid_id(competition_id):
-                competition_id = str(int(competition_id))
-                qs = qs.filter(phase__competition_id=int(competition_id))
+                qs = qs.filter(
+                    phase__competition_id=int(competition_id)
+                )
             else:
                 qs = qs.none()
 
         # Filter by queue
         if queue_id == 'default':
             qs = qs.filter(queue__isnull=True)
+
         elif queue_id:
             if self.is_valid_id(queue_id):
-                queue_id = str(int(queue_id))
                 qs = qs.filter(queue_id=int(queue_id))
             else:
                 qs = qs.none()
 
-        # Keep the filtered scope for status counters and activity chart
-        filtered_qs = qs
-
-        # Build activity chart only when requested
-        is_partial = self.request.GET.get('partial') == '1'
-        include_activity = (
-            not is_partial
-            or self.request.GET.get('include_activity') == '1'
-        )
-        submission_activity = (
-            self.get_submission_activity(filtered_qs)
-            if include_activity
-            else None
-        )
-
-        # Detect potentially stuck submissions
-        qs = self.annotate_potentially_stuck(filtered_qs)
-
-        status_rows = list(
-            qs.order_by()
-            .values('status')
-            .annotate(
-                count=Count('pk'),
-                stuck_count=Count(
-                    'pk',
-                    filter=Q(is_potentially_stuck=True),
-                ),
+        # Filter by submission owner
+        if username:
+            qs = qs.filter(
+                Q(owner__username__icontains=username)
+                | Q(owner__display_name__icontains=username)
             )
-            .values_list('status', 'count', 'stuck_count')
-        )
 
-        status_counts = {
-            status_value: count
-            for status_value, count, stuck_count in status_rows
+        # Filter by submission organization
+        if organization:
+            qs = qs.filter(
+                organization__name__icontains=organization
+            )
+
+        return qs
+
+    def get(self, request, *args, **kwargs):
+        if request.GET.get('partial') == 'activity':
+            return self.get_activity_response()
+
+        return super().get(request, *args, **kwargs)
+
+    def get_activity_response(self):
+        params = self.request.GET
+
+        activity_range = params.get(
+            'activity_range',
+            self.ACTIVITY_DEFAULT_RANGE,
+        ).strip()
+
+        activity_start = params.get('activity_start', '').strip()
+        activity_end = params.get('activity_end', '').strip()
+
+        filters = self.get_submission_filters()
+
+        qs = self.get_submission_queryset(filters)
+        qs = self.apply_submission_filters(qs, filters)
+
+        try:
+            activity = self.get_submission_activity(
+                qs,
+                activity_range=activity_range,
+                activity_start=activity_start,
+                activity_end=activity_end,
+            )
+
+        except ValueError as exc:
+            response = JsonResponse(
+                {
+                    'success': False,
+                    'error': str(exc),
+                },
+                status=400,
+            )
+
+        else:
+            response = JsonResponse(
+                {
+                    'success': True,
+                    'submission_activity': activity,
+                    'updated_at': now().isoformat(),
+                }
+            )
+
+        add_never_cache_headers(response)
+
+        return response
+
+    def get_context_data(self, *args, **kwargs):
+        filters = self.get_submission_filters()
+
+        page = self.request.GET.get('page', 1)
+        submissions_per_page = 50
+
+        competition_id = filters['competition_id']
+        status = filters['status']
+        queue_id = filters['queue_id']
+        username = filters['username']
+        organization = filters['organization']
+        show_child_submissions = filters['show_child_submissions']
+        stuck_only = filters['stuck_only']
+
+        # Submission visibility and permissions
+        qs = self.get_submission_queryset(filters)
+
+        # Available submission statuses
+        status_choices = Submission._meta.get_field('status').choices
+        valid_statuses = {
+            value for value, label in status_choices
         }
 
-        potentially_stuck_count = sum(
-            stuck_count
-            for status_value, count, stuck_count in status_rows
+        # Available queues within the user's submission scope
+        available_queues = Queue.objects.filter(
+            pk__in=qs.order_by().values('queue_id')
+        ).order_by('name', 'pk').values('id', 'name')
+
+        # Apply shared submission filters
+        filtered_qs = self.apply_submission_filters(qs, filters)
+
+        # Normalize identifiers for the filter form
+        if self.is_valid_id(competition_id):
+            competition_id = str(int(competition_id))
+
+        if self.is_valid_id(queue_id):
+            queue_id = str(int(queue_id))
+
+        # Build initial activity chart only for full page rendering.
+        is_partial = self.request.GET.get('partial') == '1'
+
+        submission_activity = (
+            None
+            if is_partial
+            else self.get_submission_activity(filtered_qs)
         )
+
+        status_counts = dict(
+            filtered_qs.order_by()
+            .values('status')
+            .annotate(count=Count('pk'))
+            .values_list('status', 'count')
+        )
+
+        qs = self.annotate_potentially_stuck(filtered_qs)
+        stuck_qs = qs.filter(
+            status__in=self.POTENTIALLY_STUCK_STATUSES,
+            is_potentially_stuck=True,
+        )
+
+        stuck_counts = dict(
+            stuck_qs.order_by()
+            .values('status')
+            .annotate(count=Count('pk'))
+            .values_list('status', 'count')
+        )
+
+        potentially_stuck_count = sum(stuck_counts.values())
 
         submission_counts = {
             'total': sum(status_counts.values()),
@@ -392,9 +763,12 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
         # Filter potentially stuck submissions
         if stuck_only:
-            qs = qs.filter(is_potentially_stuck=True)
+            qs = qs.filter(
+                status__in=self.POTENTIALLY_STUCK_STATUSES,
+                is_potentially_stuck=True,
+            )
 
-        qs = qs.order_by('-created_when', '-id').select_related('phase__competition', 'owner', 'data', 'queue').only(
+        qs = qs.order_by('-created_when', '-id').select_related('phase__competition', 'owner', 'data', 'queue', 'organization').only(
             'id',
             'parent_id',
             'phase_id',
@@ -403,6 +777,8 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             'owner_id',
             'owner__username',
             'owner__display_name',
+            'organization_id',
+            'organization__name',
             'data_id',
             'data__file_size',
             'queue_id',
@@ -425,6 +801,8 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
         context['competition_id'] = competition_id
         context['selected_status'] = status
         context['selected_queue_id'] = queue_id
+        context['selected_username'] = username
+        context['selected_organization'] = organization
         context['status_choices'] = status_choices
         context['available_queues'] = available_queues
         context['status_counts'] = status_counts
@@ -478,11 +856,6 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             'page': context['submissions'].number,
             'updated_at': now().isoformat(),
         }
-
-        if context['submission_activity'] is not None:
-            payload['submission_activity'] = context[
-                'submission_activity'
-            ]
 
         response = JsonResponse(payload)
         add_never_cache_headers(response)
