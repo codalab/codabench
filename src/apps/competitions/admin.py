@@ -413,8 +413,32 @@ class PhaseExpansion(admin.ModelAdmin):
     ]
 
 
+class TagCategoryAdminForm(forms.ModelForm):
+    class Meta:
+        model = models.TagCategory
+        fields = '__all__'
+        widgets = {
+            'color': forms.TextInput(attrs={'type': 'color'}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance and self.instance.color:
+            self.fields['color'].widget.attrs['title'] = self.instance.color
+
+
+class TagCategoryAdmin(admin.ModelAdmin):
+    form = TagCategoryAdminForm
+    list_display = ('name', 'color')
+    list_editable = ('color',)
+    search_fields = ('name',)
+
+    def get_changelist_form(self, request, **kwargs):
+        return TagCategoryAdminForm
+
+
 admin.site.register(models.Competition, CompetitionExpansion)
-admin.site.register(models.TagCategory)
+admin.site.register(models.TagCategory, TagCategoryAdmin)
 admin.site.register(models.Tag)
 admin.site.register(
     models.CompetitionCreationTaskStatus, CompetitionCreationTaskStatusExpansion

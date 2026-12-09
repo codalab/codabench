@@ -1,7 +1,7 @@
 <tag-badge>
-    <span class="comp-tag { opts.size || 'normal' }" style="{ get_category_style() }" title="{ get_category_name() }">
+    <a class="bc-tag" href="{ get_tag_url() }" style="{ get_category_style() }" title="{ get_category_name() }">
         { get_tag_name() }
-    </span>
+    </a>
 
     <script>
         var self = this
@@ -11,9 +11,9 @@
                 return self.opts.tag
             }
             return {
+                id: self.opts.id,
                 name: self.opts.name || self.opts.tag || '',
                 category: self.opts.category || '',
-                category_id: self.opts.category_id || self.opts.categoryId,
                 color: self.opts.color
             }
         }
@@ -21,20 +21,6 @@
         self.get_tag_name = function () {
             var tag = self.get_tag()
             return typeof tag === 'string' ? tag : (tag.name || '')
-        }
-
-        self.get_category_id = function () {
-            var tag = self.get_tag()
-            if (tag.category_id != null && !isNaN(tag.category_id)) {
-                return Number(tag.category_id)
-            }
-            if (typeof tag.category === 'number') {
-                return tag.category
-            }
-            if (typeof tag.category === 'string' && !isNaN(tag.category) && tag.category.trim() !== '') {
-                return Number(tag.category)
-            }
-            return null
         }
 
         self.get_category_name = function () {
@@ -48,17 +34,12 @@
             return ''
         }
 
-        self.get_color = function () {
-            var tag = self.get_tag()
-            if (tag.color != null && !isNaN(tag.color)) {
-                return Number(tag.color)
-            }
-            var id = self.get_category_id()
-            return id ? Math.round(((id + 45) * 137.5) % 360) : 0
+        self.get_tag_url = function () {
+            return URLS.COMPETITIONS_PUBLIC + '?tags=' + self.get_tag().id
         }
 
         self.get_category_style = function () {
-            return '--tag-color: ' + self.get_color() + ';'
+            return '--tag-color: ' + self.get_tag().color + ';'
         }
     </script>
 

@@ -263,17 +263,27 @@
     flex none
     padding 2px 8px
     border-radius 4px
-    background-color #f1f4f7
-    color $cb-navy-700
+    background-color var(--tag-color)
+    color unquote('hsl(from var(--tag-color) h calc(s * 1.25) 32%)')
     font-size 12px
     line-height 18px
     white-space nowrap
+    text-decoration none
+    cursor pointer
+    transition filter 0.15s ease
+
+    &:hover
+        color unquote('hsl(from var(--tag-color) h calc(s * 1.25) 32%)')
+        filter brightness(0.95)
 
 // A tag the visitor filters by, so they see why the card is in the list
 .bc-tag-match
-    background-color $cb-blue-50
-    color $cb-blue-500
+    background-color unquote('hsl(from var(--tag-color) h calc(s * 1.5) calc(l - 4))')
+    color unquote('hsl(from var(--tag-color) h calc(s * 1.4) 26%)')
     font-weight 500
+
+    &:hover
+        color unquote('hsl(from var(--tag-color) h calc(s * 1.4) 26%)')
 
 // When only one tag is left and it is still too long, it is cut with "..."
 .bc-tag-alone
