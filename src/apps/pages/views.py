@@ -2,7 +2,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMix
 from django.core.paginator import Paginator
 from django.views.generic import TemplateView
 from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, Exists, ExpressionWrapper, F, Q, OuterRef, Subquery, Value, When, Min
-from django.db.models.functions import Cast, Greatest, TruncHour, TruncDay, TruncWeek, TruncMonth, TruncYear
+from django.db.models.functions import Cast, Coalesce, Greatest, TruncHour, TruncDay, TruncWeek, TruncMonth, TruncYear
 from django.utils.timezone import now
 from django.http import JsonResponse
 from django.template.loader import render_to_string
@@ -174,15 +174,40 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
         )
 
         time_since_start = ExpressionWrapper(
-            Value(current_time) - F('started_when'),
+            Value(current_time) - Coalesce(
+                F('started_when'),
+                F('created_when'),
+            ),
             output_field=DurationField(),
+        )
+
+        has_active_children = Exists(
+            Submission.objects.filter(
+                parent_id=OuterRef('pk'),
+                is_soft_deleted=False,
+            )
+        )
+
+        migration_origin = (
+            Q(created_by_migration__isnull=False)
+            | Q(parent__created_by_migration__isnull=False)
+        )
+
+        submitting_cutoff = current_time - timedelta(
+            seconds=cls.SUBMITTING_TIMEOUT
         )
 
         submitting_stuck = Q(
             status=Submission.SUBMITTING,
-            created_when__lt=current_time - timedelta(
-                seconds=cls.SUBMITTING_TIMEOUT
-            ),
+            monitoring_has_active_children=False,
+            created_when__lt=submitting_cutoff,
+        ) & (
+            Q(parent__isnull=True)
+            | Q(phase__competition__auto_run_submissions=True)
+            | migration_origin
+        ) & (
+            ~migration_origin
+            | Q(phase__start__lt=submitting_cutoff)
         )
 
         submitted_stuck = Q(
@@ -204,7 +229,6 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
                 Submission.RUNNING,
                 Submission.SCORING,
             ],
-            started_when__isnull=False,
             monitoring_time_since_start__gt=F(
                 'monitoring_execution_budget'
             ),
@@ -215,6 +239,7 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             monitoring_execution_budget=total_execution_budget,
             monitoring_time_since_creation=time_since_creation,
             monitoring_time_since_start=time_since_start,
+            monitoring_has_active_children=has_active_children,
         ).annotate(
             is_potentially_stuck=Case(
                 When(
