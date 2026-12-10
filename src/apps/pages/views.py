@@ -82,6 +82,7 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
     HITL_SCORING_TIME_LIMIT = 25 * 60 * 60
     ACTIVITY_DEFAULT_RANGE = '24h'
     ACTIVITY_MAX_POINTS = 120
+    STUCK_MONITORING_WINDOW = timedelta(hours=48)
 
     ACTIVITY_RANGES = {
         '24h': ('hour', 24),
@@ -217,13 +218,21 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
         ).annotate(
             is_potentially_stuck=Case(
                 When(
-                    submitting_stuck
-                    | (
-                        Q(has_children=False)
-                        & (
-                            submitted_stuck
-                            | preparing_stuck
-                            | execution_stuck
+                    Q(
+                        created_when__gte=(
+                            current_time - cls.STUCK_MONITORING_WINDOW
+                        ),
+                        created_when__lte=current_time,
+                    )
+                    & (
+                        submitting_stuck
+                        | (
+                            Q(has_children=False)
+                            & (
+                                submitted_stuck
+                                | preparing_stuck
+                                | execution_stuck
+                            )
                         )
                     ),
                     then=Value(True),
@@ -743,6 +752,10 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             current_time=monitoring_time,
         )
         stuck_qs = qs.filter(
+            created_when__gte=(
+                monitoring_time - self.STUCK_MONITORING_WINDOW
+            ),
+            created_when__lte=monitoring_time,
             status__in=self.POTENTIALLY_STUCK_STATUSES,
             is_potentially_stuck=True,
         )
@@ -786,10 +799,12 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
         # Filter potentially stuck submissions
         if stuck_only:
-            qs = qs.filter(
-                status__in=self.POTENTIALLY_STUCK_STATUSES,
-                is_potentially_stuck=True,
-            )
+            qs = stuck_qs
+            if status:
+                if status in valid_statuses:
+                    qs = qs.filter(status=status)
+                else:
+                    qs = qs.none()
 
         matching_counts = stuck_counts if stuck_only else status_counts
 
