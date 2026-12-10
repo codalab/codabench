@@ -8,7 +8,7 @@ from django.http import JsonResponse
 from django.template.loader import render_to_string
 from django.utils.cache import add_never_cache_headers
 
-from competitions.models import Competition, Phase, Submission
+from competitions.models import Phase, Submission
 from announcements.models import Announcement, NewsPost
 from queues.models import Queue
 from papers.models import Paper
