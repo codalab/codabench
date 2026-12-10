@@ -44,9 +44,7 @@
 
             {% for submission in submissions %}
 
-                <tr {% if submission.is_potentially_stuck %}
-                        class="server-status-stuck-row"
-                    {% endif %}>
+                <tr class="{% if show_child_submissions and submission.has_children and not submission.parent_id %}server-status-parent-row{% endif %}{% if submission.is_potentially_stuck %} server-status-stuck-row{% endif %}">
 
                     <td class="server-status-competition"
                         data-label="Competition">
@@ -68,10 +66,19 @@
 
                     </td>
 
-                    <td class="server-status-submission"
+                    <td class="server-status-submission{% if submission.parent_id %} server-status-child{% elif submission.has_children %} server-status-parent{% endif %}"
                         data-label="Submission">
 
                         <strong class="server-status-id">
+                            {% if submission.parent_id %}
+                                <i class="file outline icon server-status-submission-icon"
+                                   title="Child submission"
+                                   aria-label="Child submission"></i>
+                            {% elif submission.has_children %}
+                                <i class="clone outline icon server-status-submission-icon"
+                                   title="Parent submission"
+                                   aria-label="Parent submission"></i>
+                            {% endif %}
                             #{{ submission.pk }}
                         </strong>
 

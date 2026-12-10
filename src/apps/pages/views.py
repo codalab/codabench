@@ -864,6 +864,7 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
         submissions.object_list = page_queryset.order_by('-created_when', '-id').select_related('phase__competition', 'owner', 'data', 'queue', 'organization').only(
             'id',
             'parent_id',
+            'has_children',
             'phase_id',
             'phase__competition_id',
             'phase__competition__title',
