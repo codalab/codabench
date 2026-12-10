@@ -1,14 +1,14 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.paginator import Paginator
 from django.views.generic import TemplateView
-from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, ExpressionWrapper, F, Q, Subquery, Value, When, Min
+from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, Exists, ExpressionWrapper, F, Q, OuterRef, Subquery, Value, When, Min
 from django.db.models.functions import Cast, Greatest, TruncHour, TruncDay, TruncWeek, TruncMonth, TruncYear
 from django.utils.timezone import now
 from django.http import JsonResponse
 from django.template.loader import render_to_string
 from django.utils.cache import add_never_cache_headers
 
-from competitions.models import Competition, Submission
+from competitions.models import Competition, Phase, Submission
 from announcements.models import Announcement, NewsPost
 from queues.models import Queue
 from papers.models import Paper
@@ -546,23 +546,38 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
     def get_submission_queryset(self, filters):
         user = self.request.user
-
         qs = Submission.objects.filter(is_soft_deleted=False)
 
         if not user.is_superuser:
-            managed_competitions = Competition.objects.filter(
-                Q(created_by_id=user.pk)
-                | Q(collaborators=user)
+            owned_phases = Phase.objects.filter(
+                competition__created_by_id=user.pk,
             ).order_by().values('pk')
 
-            managed_queues = Queue.objects.filter(
-                Q(owner_id=user.pk)
-                | Q(organizers=user)
+            collaborated_phases = Phase.objects.filter(
+                competition__collaborators=user,
             ).order_by().values('pk')
+
+            managed_phases = owned_phases.union(
+                collaborated_phases,
+                all=True,
+            )
+
+            owned_queues = Queue.objects.filter(
+                owner_id=user.pk,
+            ).order_by().values('pk')
+
+            organized_queues = Queue.objects.filter(
+                organizers=user,
+            ).order_by().values('pk')
+
+            managed_queues = owned_queues.union(
+                organized_queues,
+                all=True,
+            )
 
             qs = qs.filter(
                 Q(owner_id=user.pk)
-                | Q(phase__competition_id__in=managed_competitions)
+                | Q(phase_id__in=managed_phases)
                 | Q(queue_id__in=managed_queues)
             )
 
@@ -690,7 +705,9 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
         # Available queues within the user's submission scope
         available_queues = Queue.objects.filter(
-            pk__in=qs.order_by().values('queue_id')
+            Exists(
+                qs.filter(queue_id=OuterRef('pk'))
+            )
         ).order_by('name', 'pk').values('id', 'name')
 
         # Apply shared submission filters
