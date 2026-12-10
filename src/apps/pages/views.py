@@ -789,8 +789,16 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             'status',
         )
 
-        # Paginate the queryset
+        matching_counts = stuck_counts if stuck_only else status_counts
+
+        if status:
+            matching_count = matching_counts.get(status, 0)
+        else:
+            matching_count = sum(matching_counts.values())
+
+        # Paginate the queryset without an additional COUNT query.
         paginator = Paginator(qs, submissions_per_page)
+        paginator.count = matching_count
 
         submissions = paginator.get_page(page)
 
