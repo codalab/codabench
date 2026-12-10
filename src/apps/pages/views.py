@@ -851,9 +851,9 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
         submissions = paginator.get_page(page)
 
-        # Load related objects only for the selected page.
+        page_ids = list(submissions.object_list)
         page_queryset = Submission.objects.filter(
-            pk__in=Subquery(submissions.object_list),
+            pk__in=page_ids,
         )
 
         page_queryset = self.annotate_potentially_stuck(
