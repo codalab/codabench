@@ -1,7 +1,7 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.paginator import Paginator
 from django.views.generic import TemplateView
-from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, Exists, ExpressionWrapper, F, Q, OuterRef, Subquery, Value, When, Min
+from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, Exists, ExpressionWrapper, F, Q, OuterRef, Value, When, Min
 from django.db.models.functions import Cast, Coalesce, Greatest, TruncHour, TruncDay, TruncWeek, TruncMonth, TruncYear
 from django.utils.timezone import now
 from django.http import JsonResponse
