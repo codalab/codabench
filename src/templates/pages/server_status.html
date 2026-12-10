@@ -41,11 +41,6 @@
         </div>
     </div>
 
-    <!-- Status counters and submission activity -->
-    <div id="server-status-overview">
-        {% include "pages/server_status/overview.html" %}
-    </div>
-
     <!-- Submission filters -->
     <div class="ui segment server-status-filters">
         <form method="get"
@@ -53,7 +48,7 @@
               class="ui form"
               id="server-status-filter-form">
 
-            <div class="three fields">
+            <div class="server-status-filter-fields">
 
                 <div class="field">
                     <label>Competition ID</label>
@@ -97,17 +92,14 @@
                     </select>
                 </div>
 
-            </div>
-
-            <div class="two fields">
-
                 <div class="field">
                     <label for="server-status-username">User</label>
                     <input type="text"
                            id="server-status-username"
                            name="username"
                            maxlength="50"
-                           placeholder="Username or display name"
+                           placeholder="Search user"
+                           title="Search by username or display name"
                            value="{{ selected_username }}">
                 </div>
 
@@ -117,7 +109,7 @@
                            id="server-status-organization"
                            name="organization"
                            maxlength="100"
-                           placeholder="Organization name"
+                           placeholder="Search organization"
                            value="{{ selected_organization }}">
                 </div>
 
@@ -170,6 +162,11 @@
             </div>
 
         </form>
+    </div>
+
+    <!-- Status counters and submission activity -->
+    <div id="server-status-overview">
+        {% include "pages/server_status/overview.html" %}
     </div>
 
     <!-- Submission table and pagination -->

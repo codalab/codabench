@@ -12,11 +12,11 @@ body.server-status-chart-open
         align-items center
         justify-content space-between
         flex-wrap wrap
-        gap 16px
-        margin-bottom 24px
+        gap 12px
+        margin-bottom 16px
 
         h1.ui.header
-            margin 0 0 6px
+            margin 0 0 4px
 
     .server-status-description
         color #64748b
@@ -28,7 +28,15 @@ body.server-status-chart-open
         align-items center
         justify-content flex-end
         flex-wrap wrap
-        gap 12px
+        column-gap 12px
+        row-gap 4px
+
+        .ui.button
+            margin 0
+            font-size 12px
+
+        .server-status-checkbox
+            font-size 12px
 
     .server-status-refresh-state
         flex-basis 100%
@@ -44,27 +52,22 @@ body.server-status-chart-open
         color #64748b
         font-size 12px
 
-    .server-status-organization
-        min-width 120px
-        max-width 200px
-        overflow-wrap anywhere
-
     .server-status-metrics
         display grid
         grid-template-columns repeat(4, minmax(0, 1fr))
-        gap 12px
-        margin-bottom 16px
+        gap 8px
+        margin-bottom 12px
 
     .server-status-metric
         background #fff
         border 1px solid #e2e8f0
         border-radius 6px
-        padding 16px
+        padding 10px 12px
         min-width 0
         display flex
         flex-direction column
         justify-content space-between
-        gap 10px
+        gap 5px
 
         .metric-label
             font-size 12px
@@ -72,7 +75,7 @@ body.server-status-chart-open
             color #64748b
 
         .metric-value
-            font-size 26px
+            font-size 22px
             line-height 1.2
             font-weight 600
             font-variant-numeric tabular-nums
@@ -133,33 +136,43 @@ body.server-status-chart-open
         h3.ui.header
             margin 0
 
-    .server-status-activity
+    .server-status-activity.ui.segment
         border-radius 6px
         box-shadow none
         border 1px solid #e2e8f0
-        padding 18px
-        margin 0 0 20px
+        padding 14px
+        margin 0 0 16px
 
     .server-status-activity-controls
-        margin-top 18px
-        padding-bottom 14px
+        margin-top 10px
+        padding-bottom 10px
         border-bottom 1px solid #e2e8f0
 
         .field
+            min-width 0
             margin-bottom 0
 
             > label
                 font-size 12px
                 color #475569
+                margin-bottom 5px
+
+            > select
+            > input
+                font-size 12px
+                min-width 0
+
+        .ui.button
+            font-size 12px
 
     .server-status-activity-toolbar
         display flex
         align-items flex-end
         flex-wrap wrap
-        gap 16px
+        gap 12px
 
     .server-status-activity-range-field
-        width 220px
+        width 180px
         max-width 100%
 
     .server-status-activity-feedback
@@ -167,7 +180,7 @@ body.server-status-chart-open
         display flex
         flex-direction column
         align-items flex-end
-        gap 4px
+        gap 2px
 
     .server-status-activity-state
         font-size 11px
@@ -181,8 +194,8 @@ body.server-status-chart-open
         display flex
         align-items flex-end
         flex-wrap wrap
-        gap 12px
-        margin-top 14px
+        gap 10px
+        margin-top 10px
 
         &[hidden]
             display none
@@ -201,11 +214,12 @@ body.server-status-chart-open
 
         .ui.button
             margin 0
+            font-size 12px
 
     .server-status-chart-type-field
         flex 0 0 auto
 
-    .server-status-activity.server-status-activity-expanded
+    .server-status-activity.ui.segment.server-status-activity-expanded
         position fixed
         top 20px
         right 20px
@@ -238,57 +252,81 @@ body.server-status-chart-open
             flex-shrink 0
 
     .server-status-activity-metrics
-        display flex
-        flex-wrap wrap
-        gap 32px
-        margin 20px 0
+        display grid
+        grid-template-columns repeat(3, minmax(0, 1fr))
+        gap 12px
+        margin 12px 0
 
         > div
+            min-width 0
             display flex
             flex-direction column
-            gap 6px
+            gap 3px
 
             span
                 color #64748b
                 font-size 12px
 
             strong
-                font-size 20px
+                font-size 18px
                 color #334155
                 font-weight 600
+                font-variant-numeric tabular-nums
+                overflow-wrap anywhere
 
     .server-status-chart-container
         position relative
         height 210px
         width 100%
 
-    .server-status-filters
+    .server-status-filters.ui.segment
         border-radius 6px
         border 1px solid #e2e8f0
         box-shadow none
-        padding 18px
-        margin-bottom 24px
+        padding 14px
+        margin 0 0 16px
 
-        .field
+    .server-status-filter-fields
+        display grid
+        grid-template-columns repeat(auto-fit, minmax(150px, 1fr))
+        gap 12px
+        align-items end
+
+        > .field
             min-width 0
+            margin 0
 
             > label
                 font-size 12px
                 color #475569
+                margin-bottom 5px
+
+            > input
+            > select
+            > .ui.dropdown
+                width 100%
+                min-width 0
+                font-size 12px
+                box-sizing border-box
 
     .server-status-filter-footer
         display flex
         align-items center
         justify-content space-between
         flex-wrap wrap
-        gap 16px
-        margin-top 8px
+        gap 12px
+        margin-top 12px
+        padding-top 12px
+        border-top 1px solid #f1f5f9
 
     .server-status-filter-options
         display flex
         align-items center
         flex-wrap wrap
-        gap 18px
+        gap 12px
+
+        .server-status-checkbox
+            font-size 12px
 
     .server-status-checkbox
         display inline-flex
@@ -308,36 +346,69 @@ body.server-status-chart-open
     .server-status-filter-actions
         display flex
         align-items center
+        flex-wrap wrap
         gap 6px
+        margin-left auto
+
+        .ui.button
+            margin 0
+            font-size 12px
 
     .server-status-results-header
         margin-bottom 12px
 
     .server-status-table-container
         width 100%
-        overflow-x auto
+        min-width 0
         border 1px solid #e2e8f0
         border-radius 6px
 
     .server-status-table.ui.table
         width 100%
-        min-width 1050px
+        min-width 0
+        table-layout fixed
         margin 0
         border 0
         border-radius 0
         font-size 12px
+        line-height 1.4
+
+        .column-competition
+            width 22%
+
+        .column-submission
+            width 12%
+
+        .column-participant
+            width 17%
+
+        .column-queue
+            width 10%
+
+        .column-workers
+            width 17%
+
+        .column-created
+            width 10%
+
+        .column-status
+            width 12%
 
         thead th
             background #f8fafc
             color #475569
             font-size 11px
             font-weight 600
-            white-space nowrap
-            padding 12px 10px
+            white-space normal
+            overflow-wrap anywhere
+            padding 10px 8px
 
         tbody td
-            padding 11px 10px
+            min-width 0
+            padding 8px
             vertical-align middle
+            white-space normal
+            overflow-wrap anywhere
 
         tbody tr:hover
             background #f8fafc
@@ -345,41 +416,70 @@ body.server-status-chart-open
         tbody tr.server-status-stuck-row
             background #fffaf5
 
-    .server-status-competition
-        min-width 150px
-        max-width 240px
+    .server-status-competition,
+    .server-status-participant
         overflow-wrap anywhere
+
+        > a:first-child
+            font-weight 500
 
     .server-status-secondary-text
         display block
-        color #94a3b8
+        color #64748b
         font-size 11px
-        margin-top 4px
+        line-height 1.4
+        margin-top 3px
+        overflow-wrap anywhere
 
     .server-status-id
         font-variant-numeric tabular-nums
-        color #475569
+        color #334155
+        font-weight 600
 
-    .server-status-nowrap
-        white-space nowrap
+    .server-status-worker
+        display flex
+        align-items flex-start
+        gap 5px
+
+        & + .server-status-worker
+            margin-top 4px
+
+    .server-status-worker-label
+        display inline-flex
+        align-items center
+        justify-content center
+        flex 0 0 18px
+        height 18px
+        border-radius 3px
+        background #f1f5f9
+        color #475569
+        font-size 10px
+        font-weight 600
 
     .server-status-hostname
-        min-width 90px
-        max-width 180px
+        min-width 0
         font-size 11px
+        line-height 18px
         color #64748b
         overflow-wrap anywhere
 
+    .server-status-created
+        color #475569
+        font-size 11px
+
     .server-status-status-cell
-        min-width 140px
+        min-width 0
 
     .server-status-badge
         display inline-block
+        box-sizing border-box
+        max-width 100%
         border-radius 4px
-        padding 4px 8px
+        padding 4px 6px
         font-size 11px
         font-weight 600
-        white-space nowrap
+        white-space normal
+        overflow-wrap anywhere
 
     .status-finished
         background #dcfce7
@@ -411,11 +511,15 @@ body.server-status-chart-open
 
     .server-status-anomaly
         display block
-        margin-top 6px
+        margin-top 5px
         color #b45309
         font-size 11px
         font-weight 500
-        white-space nowrap
+        white-space normal
+        overflow-wrap anywhere
+
+        i.icon
+            margin-right 2px
 
     .server-status-empty
         display flex
@@ -436,8 +540,11 @@ body.server-status-chart-open
         justify-content space-between
         align-items center
         flex-wrap wrap
-        gap 12px
-        padding 18px 0
+        gap 8px
+        padding 12px 0
+
+        .ui.button
+            font-size 12px
 
     .server-status-page-number
         font-size 12px
@@ -455,13 +562,20 @@ body.server-status-chart-open
             gap 8px
 
         .server-status-metric
-            padding 12px
+            padding 10px
 
             .metric-value
-                font-size 22px
+                font-size 20px
+
+        .server-status-activity.ui.segment
+            padding 12px
 
         .server-status-activity-metrics
-            gap 18px
+            gap 8px
+
+            > div
+                strong
+                    font-size 16px
 
         .server-status-chart-container
             height 180px
@@ -493,9 +607,87 @@ body.server-status-chart-open
         .server-status-chart-type-field
             width 100%
 
-        .server-status-activity.server-status-activity-expanded
+        .server-status-activity.ui.segment.server-status-activity-expanded
             top 8px
             right 8px
             bottom 8px
             left 8px
             padding 14px
+
+        .server-status-filters.ui.segment
+            padding 12px
+
+        .server-status-filter-fields
+            grid-template-columns repeat(2, minmax(0, 1fr))
+            gap 10px
+
+        .server-status-filter-footer
+            align-items flex-start
+
+        .server-status-filter-actions
+            width 100%
+            margin-left 0
+            justify-content flex-end
+
+@media (max-width: 767px)
+    .server-status-page
+        .server-status-table-container
+            border 0
+
+        .server-status-table.ui.table
+            display block
+            background transparent
+
+            colgroup
+                display none
+
+            thead
+                position absolute
+                width 1px
+                height 1px
+                overflow hidden
+                clip-path inset(50%)
+
+            tbody
+                display block
+
+            tbody tr
+                display block
+                margin-bottom 12px
+                border 1px solid #e2e8f0
+                border-radius 6px
+                background #fff
+                padding 6px 12px
+
+            tbody td[data-label]
+                display grid
+                grid-template-columns minmax(85px, 30%) minmax(0, 1fr)
+                column-gap 12px
+                row-gap 3px
+                padding 8px 0 !important
+                border 0
+                border-bottom 1px solid #f1f5f9
+
+                &::before
+                    content attr(data-label)
+                    grid-column 1
+                    grid-row 1
+                    color #64748b
+                    font-size 11px
+                    font-weight 600
+
+                > *
+                    grid-column 2
+
+                &:last-child
+                    border-bottom 0
+
+            tbody td[colspan]
+                display block
+                width 100%
+                border 0
+
+@media (max-width: 400px)
+    .server-status-page
+        .server-status-filter-fields
+            grid-template-columns minmax(0, 1fr)

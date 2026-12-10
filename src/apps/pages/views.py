@@ -815,6 +815,10 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             'other': status_counts.get(Submission.NONE, 0),
         }
 
+        # Filter potentially stuck submissions
+        if stuck_only:
+            qs = stuck_qs
+
         # Filter by submission status
         if status:
             if status in valid_statuses:
@@ -822,19 +826,14 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             else:
                 qs = qs.none()
 
-        # Filter potentially stuck submissions
-        if stuck_only:
-            qs = stuck_qs
-            if status:
-                if status in valid_statuses:
-                    qs = qs.filter(status=status)
-                else:
-                    qs = qs.none()
-
         matching_counts = stuck_counts if stuck_only else status_counts
 
         if status:
-            matching_count = matching_counts.get(status, 0)
+            matching_count = (
+                matching_counts.get(status, 0)
+                if status in valid_statuses
+                else 0
+            )
         else:
             matching_count = sum(matching_counts.values())
 

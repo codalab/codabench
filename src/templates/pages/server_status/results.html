@@ -16,25 +16,27 @@
 
 <div class="server-status-table-container">
 
-    <table class="ui compact celled table server-status-table">
+    <table class="ui compact celled unstackable table server-status-table">
+
+        <colgroup>
+            <col class="column-competition">
+            <col class="column-submission">
+            <col class="column-participant">
+            <col class="column-queue">
+            <col class="column-workers">
+            <col class="column-created">
+            <col class="column-status">
+        </colgroup>
 
         <thead>
             <tr>
-                <th>Competition</th>
-                <th>Submission PK</th>
-
-                {% if show_child_submissions %}
-                    <th>Parent PK</th>
-                {% endif %}
-
-                <th>Size</th>
-                <th>Submitter</th>
-                <th>Organization</th>
-                <th>Queue</th>
-                <th>Ingestion Hostname</th>
-                <th>Scoring Hostname</th>
-                <th>Submitted at</th>
-                <th>Status</th>
+                <th scope="col">Competition</th>
+                <th scope="col">Submission</th>
+                <th scope="col">Participant</th>
+                <th scope="col">Queue</th>
+                <th scope="col">Workers</th>
+                <th scope="col">Submitted at</th>
+                <th scope="col">Status</th>
             </tr>
         </thead>
 
@@ -46,7 +48,8 @@
                         class="server-status-stuck-row"
                     {% endif %}>
 
-                    <td class="server-status-competition">
+                    <td class="server-status-competition"
+                        data-label="Competition">
 
                         {% if submission.phase.competition_id %}
                             <a class="link-no-deco"
@@ -60,68 +63,99 @@
                                 #{{ submission.phase.competition_id }}
                             </span>
                         {% else %}
-                            —
+                            <span class="server-status-muted">—</span>
                         {% endif %}
 
                     </td>
 
-                    <td class="server-status-id">
-                        {{ submission.pk }}
+                    <td class="server-status-submission"
+                        data-label="Submission">
+
+                        <strong class="server-status-id">
+                            #{{ submission.pk }}
+                        </strong>
+
+                        {% if submission.parent_id %}
+                            <span class="server-status-secondary-text">
+                                Parent: #{{ submission.parent_id }}
+                            </span>
+                        {% endif %}
+
+                        <span class="server-status-secondary-text">
+                            {{ submission.file_size|default:"—" }}
+                        </span>
+
                     </td>
 
-                    {% if show_child_submissions %}
-                        <td class="server-status-id">
-                            {{ submission.parent_id|default_if_none:"—" }}
-                        </td>
-                    {% endif %}
+                    <td class="server-status-participant"
+                        data-label="Participant">
 
-                    <td class="server-status-nowrap">
-                        {{ submission.file_size|default:"—" }}
-                    </td>
-
-                    <td>
                         <a target="_blank"
-                           rel="noopener noreferrer"
-                           href="/user/{{ submission.owner.username }}/">
+                        rel="noopener noreferrer"
+                        href="/user/{{ submission.owner.username }}/">
                             {{ submission.owner_display_name }}
                         </a>
-                    </td>
 
-                    <td class="server-status-organization">
                         {% if submission.organization_id %}
-                            <a href="{% url 'profiles:organization_profile' pk=submission.organization_id %}"
+                            <a class="server-status-secondary-text"
+                            href="{% url 'profiles:organization_profile' pk=submission.organization_id %}"
                             target="_blank"
                             rel="noopener noreferrer">
                                 {{ submission.organization.name }}
                             </a>
                         {% else %}
-                            <span class="server-status-muted">—</span>
+                            <span class="server-status-secondary-text">
+                                No organization
+                            </span>
                         {% endif %}
+
                     </td>
 
-                    <td>
+                    <td class="server-status-queue"
+                        data-label="Queue">
                         {% if submission.queue_id %}
-                            {{ submission.competition_queue }}
+                            <span>{{ submission.competition_queue }}</span>
                         {% else %}
                             <span class="server-status-muted">Default</span>
                         {% endif %}
                     </td>
 
-                    <td class="server-status-hostname">
-                        {{ submission.ingestion_worker_hostname|default:"—" }}
+                    <td class="server-status-workers"
+                        data-label="Workers">
+
+                        <div class="server-status-worker">
+                            <span class="server-status-worker-label"
+                                title="Ingestion worker">
+                                I
+                            </span>
+
+                            <span class="server-status-hostname">
+                                {{ submission.ingestion_worker_hostname|default:"—" }}
+                            </span>
+                        </div>
+
+                        <div class="server-status-worker">
+                            <span class="server-status-worker-label"
+                                title="Scoring worker">
+                                S
+                            </span>
+
+                            <span class="server-status-hostname">
+                                {{ submission.scoring_worker_hostname|default:"—" }}
+                            </span>
+                        </div>
+
                     </td>
 
-                    <td class="server-status-hostname">
-                        {{ submission.scoring_worker_hostname|default:"—" }}
-                    </td>
-
-                    <td class="server-status-nowrap">
+                    <td class="server-status-created"
+                        data-label="Submitted at">
                         <span title="{{ submission.created_when|date:'Y-m-d H:i:s T' }}">
                             {{ submission.created_when|timesince }} ago
                         </span>
                     </td>
 
-                    <td class="server-status-status-cell">
+                    <td class="server-status-status-cell"
+                        data-label="Status">
 
                         <span class="server-status-badge
                             {% if submission.status == 'Finished' %}
@@ -159,7 +193,7 @@
             {% empty %}
 
                 <tr>
-                    <td colspan="{% if show_child_submissions %}11{% else %}10{% endif %}">
+                    <td colspan="7">
                         <div class="server-status-empty">
                             <i class="inbox icon"></i>
                             <strong>No matching submissions</strong>
