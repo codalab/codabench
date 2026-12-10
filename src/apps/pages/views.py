@@ -851,7 +851,7 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
 
         submissions = paginator.get_page(page)
 
-        page_ids = list(submissions.object_list)
+        page_ids = [item["pk"] for item in submissions.object_list]
         page_queryset = Submission.objects.filter(
             pk__in=page_ids,
         )
