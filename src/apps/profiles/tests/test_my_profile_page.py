@@ -2,7 +2,7 @@ import json
 from unittest import mock
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from factories import UserFactory
@@ -139,6 +139,29 @@ class MyProfileUpdateTests(TestCase):
         assert response.status_code == 200
         assert user.title == "Researcher"
         assert user.location == "Paris"
+
+    def test_user_can_update_own_profile_with_csrf_token(self):
+        """
+        Logs in with CSRF checks enabled, fetches the profile page to get the CSRF cookie,
+        and updates the user's own profile using X-CSRFToken.
+        """
+        user = UserFactory()
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(user)
+
+        csrf_client.get(reverse('users:my_profile'))
+        csrf_token = csrf_client.cookies['csrftoken'].value
+
+        response = csrf_client.patch(
+            f'/api/users/{user.id}/',
+            data={'title': "Researcher"},
+            content_type='application/json',
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+
+        user.refresh_from_db()
+        assert response.status_code == 200
+        assert user.title == "Researcher"
 
     def test_user_cannot_change_own_slug(self):
         """

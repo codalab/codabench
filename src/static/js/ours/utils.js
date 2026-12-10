@@ -21,6 +21,10 @@ function getCookie(name) {
 
 var csrftoken = getCookie('csrftoken');
 
+function getCsrfToken() {
+    return getCookie('csrftoken') || window.CSRF_TOKEN;
+}
+
 function csrfSafeMethod(method) {
     // these HTTP methods do not require CSRF protection
     return (/^(GET|HEAD|OPTIONS|TRACE)$/.test(method));
@@ -29,7 +33,10 @@ function csrfSafeMethod(method) {
 $.ajaxSetup({
     beforeSend: function (xhr, settings) {
         if (!csrfSafeMethod(settings.type) && !this.crossDomain) {
-            xhr.setRequestHeader("X-CSRFToken", csrftoken);
+            csrftoken = getCsrfToken();
+            if (csrftoken) {
+                xhr.setRequestHeader("X-CSRFToken", csrftoken);
+            }
         }
     }
 });
