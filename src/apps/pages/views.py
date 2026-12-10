@@ -1,7 +1,7 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
 from django.core.paginator import Paginator
 from django.views.generic import TemplateView
-from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, ExpressionWrapper, F, Q, Value, When, Min
+from django.db.models import BigIntegerField, BooleanField, Case, Count, DurationField, ExpressionWrapper, F, Q, Subquery, Value, When, Min
 from django.db.models.functions import Cast, Greatest, TruncHour, TruncDay, TruncWeek, TruncMonth, TruncYear
 from django.utils.timezone import now
 from django.http import JsonResponse
@@ -128,8 +128,9 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
         )
 
     @classmethod
-    def annotate_potentially_stuck(cls, queryset):
-        current_time = now()
+    def annotate_potentially_stuck(cls, queryset, current_time=None):
+        if current_time is None:
+            current_time = now()
 
         execution_budget = ExpressionWrapper(
             (
@@ -718,7 +719,12 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             .values_list('status', 'count')
         )
 
-        qs = self.annotate_potentially_stuck(filtered_qs)
+        monitoring_time = now()
+
+        qs = self.annotate_potentially_stuck(
+            filtered_qs,
+            current_time=monitoring_time,
+        )
         stuck_qs = qs.filter(
             status__in=self.POTENTIALLY_STUCK_STATUSES,
             is_potentially_stuck=True,
@@ -768,7 +774,38 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
                 is_potentially_stuck=True,
             )
 
-        qs = qs.order_by('-created_when', '-id').select_related('phase__competition', 'owner', 'data', 'queue', 'organization').only(
+        matching_counts = stuck_counts if stuck_only else status_counts
+
+        if status:
+            matching_count = matching_counts.get(status, 0)
+        else:
+            matching_count = sum(matching_counts.values())
+
+        # Paginate submission IDs before loading related objects.
+        submission_ids = qs.order_by(
+            '-created_when',
+            '-id',
+        ).values('pk')
+
+        paginator = Paginator(
+            submission_ids,
+            submissions_per_page,
+        )
+        paginator.count = matching_count
+
+        submissions = paginator.get_page(page)
+
+        # Load related objects only for the selected page.
+        page_queryset = Submission.objects.filter(
+            pk__in=Subquery(submissions.object_list),
+        )
+
+        page_queryset = self.annotate_potentially_stuck(
+            page_queryset,
+            current_time=monitoring_time,
+        )
+
+        submissions.object_list = page_queryset.order_by('-created_when', '-id').select_related('phase__competition', 'owner', 'data', 'queue', 'organization').only(
             'id',
             'parent_id',
             'phase_id',
@@ -788,19 +825,6 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
             'created_when',
             'status',
         )
-
-        matching_counts = stuck_counts if stuck_only else status_counts
-
-        if status:
-            matching_count = matching_counts.get(status, 0)
-        else:
-            matching_count = sum(matching_counts.values())
-
-        # Paginate the queryset without an additional COUNT query.
-        paginator = Paginator(qs, submissions_per_page)
-        paginator.count = matching_count
-
-        submissions = paginator.get_page(page)
 
         context = super().get_context_data(*args, **kwargs)
         context['submissions'] = submissions
