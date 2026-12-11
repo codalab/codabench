@@ -61,6 +61,27 @@
                 </div>
 
                 <div class="field">
+                    <label for="server-status-username">User</label>
+                    <input type="text"
+                           id="server-status-username"
+                           name="username"
+                           maxlength="50"
+                           placeholder="Search user"
+                           title="Search by username or display name"
+                           value="{{ selected_username }}">
+                </div>
+
+                <div class="field">
+                    <label for="server-status-organization">Organization</label>
+                    <input type="text"
+                           id="server-status-organization"
+                           name="organization"
+                           maxlength="100"
+                           placeholder="Search organization"
+                           value="{{ selected_organization }}">
+                </div>
+
+                <div class="field">
                     <label>Status</label>
                     <select name="status" class="ui dropdown">
                         <option value="">All statuses</option>
@@ -90,27 +111,6 @@
                         </option>
                         {% endfor %}
                     </select>
-                </div>
-
-                <div class="field">
-                    <label for="server-status-username">User</label>
-                    <input type="text"
-                           id="server-status-username"
-                           name="username"
-                           maxlength="50"
-                           placeholder="Search user"
-                           title="Search by username or display name"
-                           value="{{ selected_username }}">
-                </div>
-
-                <div class="field">
-                    <label for="server-status-organization">Organization</label>
-                    <input type="text"
-                           id="server-status-organization"
-                           name="organization"
-                           maxlength="100"
-                           placeholder="Search organization"
-                           value="{{ selected_organization }}">
                 </div>
 
             </div>
