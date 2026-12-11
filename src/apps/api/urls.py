@@ -69,9 +69,12 @@ urlpatterns = [
     path('analytics/storage_usage_history/', analytics.storage_usage_history, name='storage_usage_history'),
     path('analytics/competitions_usage/', analytics.competitions_usage, name='competitions_usage'),
     path('analytics/users_usage/', analytics.users_usage, name='users_usage'),
-    path('analytics/delete_orphan_files/', analytics.delete_orphan_files, name="delete_orphan_files"),
-    path('analytics/get_orphan_files/', analytics.get_orphan_files, name="get_orphan_files"),
-    path('analytics/check_orphans_deletion_status/', analytics.check_orphans_deletion_status, name="check_orphans_deletion_status"),
+    path("analytics/orphan-files/scans/", analytics.orphan_files_scans, name="orphan_files_scans"),
+    path("analytics/orphan-files/scans/<uuid:task_id>/", analytics.orphan_files_scan_status, name="orphan_files_scan_status"),
+    path("analytics/orphan-files/cleanup/", analytics.start_orphan_files_cleanup, name="start_orphan_files_cleanup"),
+    path("analytics/orphan-files/cleanup/<uuid:task_id>/", analytics.orphan_files_cleanup_status, name="orphan_files_cleanup_status"),
+    path("analytics/orphan-files/current/", analytics.current_orphan_files_job, name="current_orphan_files_job"),
+    path("analytics/orphan-files/jobs/<uuid:task_id>/cancel/", analytics.cancel_orphan_files_job, name="cancel_orphan_files_job"),
 
     # API Docs
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
