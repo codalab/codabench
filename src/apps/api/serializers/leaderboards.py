@@ -222,7 +222,7 @@ class LeaderboardPhaseSerializer(serializers.ModelSerializer):
         ).prefetch_related(
             Prefetch(
                 'scores',
-                queryset=SubmissionScore.objects.select_related('column'),
+                queryset=SubmissionScore.objects.select_related('column__leaderboard'),
             )
         )
         if primary_col.computation == Column.AVERAGE_RANK:

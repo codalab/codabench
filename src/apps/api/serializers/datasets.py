@@ -191,18 +191,27 @@ class DataDetailSerializer(serializers.ModelSerializer):
         return obj.file_size or 0
 
     def get_prediction_result_file_size(self, obj):
+        if obj.type != Data.SUBMISSION:
+            return 0
+
         return sum(
             submission.prediction_result_file_size or 0
             for submission in obj.submission.all()
         )
 
     def get_scoring_result_file_size(self, obj):
+        if obj.type != Data.SUBMISSION:
+            return 0
+
         return sum(
             submission.scoring_result_file_size or 0
             for submission in obj.submission.all()
         )
 
     def get_detailed_result_file_size(self, obj):
+        if obj.type != Data.SUBMISSION:
+            return 0
+
         return sum(
             submission.detailed_result_file_size or 0
             for submission in obj.submission.all()

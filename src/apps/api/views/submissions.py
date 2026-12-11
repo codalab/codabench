@@ -146,10 +146,19 @@ class SubmissionViewSet(ModelViewSet):
                 'owner',
                 'data',
                 'task',
+                'task__input_data',
+                'task__ingestion_program',
+                'task__reference_data',
+                'task__scoring_program',
             ).prefetch_related(
                 'children',
-                'scores',
-                'scores__column',
+                'task__shared_with',
+                Prefetch(
+                    'scores',
+                    queryset=SubmissionScore.objects.select_related(
+                        'column__leaderboard',
+                    ),
+                ),
                 Prefetch(
                     'phase__competition__participant_groups',
                     queryset=CustomGroup.objects.prefetch_related('user_set'),
@@ -680,11 +689,25 @@ class SubmissionViewSet(ModelViewSet):
 
     def paginate_queryset(self, queryset):
         """
-        This method is added to override pagination when trying to download the Sub CSV
+        Paginate submission IDs before loading related objects.
+        Disable pagination for CSV exports.
         """
         if getattr(getattr(self.request, "accepted_renderer", None), "format", None) == "csv":
             return None
-        return super().paginate_queryset(queryset)
+
+        ids_queryset = (
+            queryset
+            .select_related(None)
+            .prefetch_related(None)
+            .values_list('pk', flat=True)
+        )
+
+        page_ids = super().paginate_queryset(ids_queryset)
+
+        if page_ids is None:
+            return None
+
+        return list(queryset.filter(pk__in=page_ids))
 
 
 @api_view(['POST'])

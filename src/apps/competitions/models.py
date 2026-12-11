@@ -608,8 +608,30 @@ class Submission(models.Model):
             ),
             models.Index(
                 fields=['phase'],
-                condition=models.Q(leaderboard__isnull=False, is_soft_deleted=False),
+                condition=models.Q(
+                    leaderboard__isnull=False,
+                    is_soft_deleted=False,
+                ),
                 name='sub_phase_on_lb_idx',
+            ),
+            models.Index(
+                fields=['-created_when', '-id'],
+                condition=models.Q(is_soft_deleted=False),
+                name='sub_active_created_idx',
+            ),
+            models.Index(
+                fields=['status'],
+                condition=models.Q(
+                    is_soft_deleted=False,
+                    status__in=[
+                        'Submitting',
+                        'Submitted',
+                        'Preparing',
+                        'Running',
+                        'Scoring',
+                    ],
+                ),
+                name='sub_pending_status_idx',
             ),
         ]
 
