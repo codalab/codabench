@@ -6,28 +6,28 @@
     <!-- Admin (staff only) -->
     <div class="menu-admin">
         <div class="menu-heading">Admin</div>
-        <a class="menu-item" href="{% url "admin:index" %}"><i class="bi bi-shield-lock"></i>Django Admin</a>
-        <a class="menu-item" href="{% url "su_login" %}"><i class="bi bi-person-gear"></i>Change User</a>
-        <a class="menu-item" href="{% url "pages:monitor_queues" %}"><i class="bi bi-speedometer2"></i>Monitor Queues</a>
-        <a class="menu-item" href="{% url "analytics:analytics" %}"><i class="bi bi-bar-chart"></i>Analytics</a>
+        <a class="menu-item" href="{% url "admin:index" %}"><i class="bi bi-shield-lock" aria-hidden="true"></i>Django Admin</a>
+        <a class="menu-item" href="{% url "su_login" %}"><i class="bi bi-person-gear" aria-hidden="true"></i>Change User</a>
+        <a class="menu-item" href="{% url "pages:monitor_queues" %}"><i class="bi bi-speedometer2" aria-hidden="true"></i>Monitor Queues</a>
+        <a class="menu-item" href="{% url "analytics:analytics" %}"><i class="bi bi-bar-chart" aria-hidden="true"></i>Analytics</a>
     </div>
 {% endif %}
 
 <!-- The user and the things they work with -->
-<a class="menu-item" href="{% url 'users:my_profile' %}"><i class="bi bi-person"></i>Profile</a>
-<a class="menu-item" href="{% url 'competitions:management' %}"><i class="bi bi-trophy"></i>Competitions</a>
-<a selenium="resources" class="menu-item" href="{% url 'tasks:task_management' %}"><i class="bi bi-folder"></i>Resources</a>
-<a class="menu-item" href="{% url 'queues:management' %}"><i class="bi bi-hourglass"></i>Queues</a>
-<a class="menu-item" href="{% url 'profiles:organization_list' %}"><i class="bi bi-people"></i>Organizations</a>
+<a class="menu-item" href="{% url 'users:my_profile' %}"><i class="bi bi-person" aria-hidden="true"></i>Profile</a>
+<a class="menu-item" href="{% url 'competitions:management' %}"><i class="bi bi-trophy" aria-hidden="true"></i>Competitions</a>
+<a selenium="resources" class="menu-item" href="{% url 'tasks:task_management' %}"><i class="bi bi-folder" aria-hidden="true"></i>Resources</a>
+<a class="menu-item" href="{% url 'queues:management' %}"><i class="bi bi-hourglass" aria-hidden="true"></i>Queues</a>
+<a class="menu-item" href="{% url 'profiles:organization_list' %}"><i class="bi bi-people" aria-hidden="true"></i>Organizations</a>
 <div class="menu-divider"></div>
 
 <!-- Activity -->
-<a class="menu-item" href="{% url "pages:server_status" %}"><i class="bi bi-activity"></i>Submission Status</a>
-<a class="menu-item" href="{% url "dashboard:dashboard" %}"><i class="bi bi-graph-up"></i>Dashboard</a>
+<a class="menu-item" href="{% url "pages:server_status" %}"><i class="bi bi-activity" aria-hidden="true"></i>Submission Status</a>
+<a class="menu-item" href="{% url "dashboard:dashboard" %}"><i class="bi bi-graph-up" aria-hidden="true"></i>Dashboard</a>
 <div class="menu-divider"></div>
 
 <!-- Settings -->
-<a class="menu-item" href="{% url 'settings:notifications' %}"><i class="bi bi-gear"></i>Settings</a>
+<a class="menu-item" href="{% url 'settings:notifications' %}"><i class="bi bi-gear" aria-hidden="true"></i>Settings</a>
 <div class="menu-divider"></div>
 
-<a class="menu-item" href="{% url 'accounts:logout' %}" onclick="event.preventDefault(); document.getElementById('logout-form').submit();"><i class="bi bi-door-open"></i>Logout</a>
+<a class="menu-item" href="{% url 'accounts:logout' %}" onclick="event.preventDefault(); document.getElementById('logout-form').submit();"><i class="bi bi-door-open" aria-hidden="true"></i>Logout</a>

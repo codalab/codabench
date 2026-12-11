@@ -12,14 +12,14 @@
 
                 <div class="profile-identity">
                     <h1 if="{profile_name}" class="profile-name">{profile_name} <span if="{bracket_name}" class="profile-display-name">({bracket_name})</span></h1>
-                    <p if="{selected_user.email}" class="profile-email"><i class="bi bi-envelope"></i>{selected_user.email}</p>
-                    <p class="profile-username"><i class="bi bi-person"></i>{selected_user.username}</p>
+                    <p if="{selected_user.email}" class="profile-email"><i class="bi bi-envelope" aria-hidden="true"></i>{selected_user.email}</p>
+                    <p class="profile-username"><i class="bi bi-person" aria-hidden="true"></i>{selected_user.username}</p>
 
                     <div if="{has_links}" class="profile-links">
-                        <a if="{selected_user.personal_url}" href="{selected_user.personal_url}" target="_blank" title="Website" aria-label="Website"><i class="bi bi-globe"></i></a>
-                        <a if="{selected_user.github_url}" href="{selected_user.github_url}" target="_blank" title="GitHub" aria-label="GitHub"><i class="bi bi-github"></i></a>
-                        <a if="{selected_user.linkedin_url}" href="{selected_user.linkedin_url}" target="_blank" title="LinkedIn" aria-label="LinkedIn"><i class="bi bi-linkedin"></i></a>
-                        <a if="{selected_user.twitter_url}" href="{selected_user.twitter_url}" target="_blank" title="X" aria-label="X"><i class="bi bi-twitter-x"></i></a>
+                        <a if="{selected_user.personal_url}" href="{selected_user.personal_url}" target="_blank" title="Website" aria-label="Website"><i class="bi bi-globe" aria-hidden="true"></i></a>
+                        <a if="{selected_user.github_url}" href="{selected_user.github_url}" target="_blank" title="GitHub" aria-label="GitHub"><i class="bi bi-github" aria-hidden="true"></i></a>
+                        <a if="{selected_user.linkedin_url}" href="{selected_user.linkedin_url}" target="_blank" title="LinkedIn" aria-label="LinkedIn"><i class="bi bi-linkedin" aria-hidden="true"></i></a>
+                        <a if="{selected_user.twitter_url}" href="{selected_user.twitter_url}" target="_blank" title="X" aria-label="X"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>
                     </div>
                 </div>
 

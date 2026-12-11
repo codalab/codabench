@@ -38,6 +38,14 @@
     color #6b7785
     font-size 14px
 
+// Makes a whole card clickable: an empty link that covers its parent, which needs position relative.
+// Put links and buttons that must stay clickable above it with position relative and z-index 2.
+.stretched-link
+    position absolute
+    inset 0
+    z-index 1
+    border-radius inherit
+
 // Cards, 3 per row. minmax(0, 1fr) keeps columns equal even with long content
 .card-grid
     display grid

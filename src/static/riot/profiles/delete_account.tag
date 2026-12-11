@@ -17,7 +17,7 @@
         <div class="delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
             <div class="delete-modal-header">
                 <h2 id="delete-modal-title" class="delete-modal-title">Delete your account?</h2>
-                <button type="button" class="delete-modal-close" aria-label="Close" onclick="{close_modal}"><i class="bi bi-x-lg"></i></button>
+                <button type="button" class="delete-modal-close" aria-label="Close" onclick="{close_modal}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
             </div>
 
             <div class="announcement announcement-critical settings-notice">

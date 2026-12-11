@@ -31,7 +31,7 @@ class NewsPageTests(TestCase):
 
         assert [post['title'] for post in resp.context['news_posts']] == [f"Post {number}" for number in range(12, 0, -1)]
         assert 'Page 1 of 2' in content
-        assert 'class="cb-pagination-button" href="?page=2" aria-label="Next page"><i class="bi bi-arrow-right"></i></a>' in content
+        assert 'class="cb-pagination-button" href="?page=2" aria-label="Next page"><i class="bi bi-arrow-right" aria-hidden="true"></i></a>' in content
         assert content.count('class="cb-pagination-button"') == 1
 
     def test_second_page_shows_oldest_post_and_previous_button(self):
@@ -47,7 +47,7 @@ class NewsPageTests(TestCase):
 
         assert [post['title'] for post in resp.context['news_posts']] == ["Post 0"]
         assert 'Page 2 of 2' in content
-        assert 'class="cb-pagination-button" href="?page=1" aria-label="Previous page"><i class="bi bi-arrow-left"></i></a>' in content
+        assert 'class="cb-pagination-button" href="?page=1" aria-label="Previous page"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>' in content
         assert content.count('class="cb-pagination-button"') == 1
 
     def test_no_pagination_when_posts_fit_on_one_page(self):

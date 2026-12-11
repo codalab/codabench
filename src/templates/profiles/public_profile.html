@@ -35,17 +35,17 @@
                     {% if display_name %}<span class="public-profile-display-name">({{ display_name }})</span>{% endif %}
                 </h1>
                 {% if show_username %}
-                    <p class="public-profile-username"><i class="bi bi-person-square"></i>{{ public_user.username }}</p>
+                    <p class="public-profile-username"><i class="bi bi-person-square" aria-hidden="true"></i>{{ public_user.username }}</p>
                 {% endif %}
-                <p class="public-profile-member-since"><i class="bi bi-calendar3"></i>Member since {{ public_user.date_joined }}</p>
+                <p class="public-profile-member-since"><i class="bi bi-calendar3" aria-hidden="true"></i>Member since {{ public_user.date_joined }}</p>
 
                 <!-- Social links, only when the user added some -->
                 {% if public_user.personal_url or public_user.github_url or public_user.linkedin_url or public_user.twitter_url %}
                 <div class="public-profile-links">
-                    {% if public_user.personal_url %}<a href="{{ public_user.personal_url }}" target="_blank" rel="noopener" title="Website" aria-label="Website"><i class="bi bi-globe"></i></a>{% endif %}
-                    {% if public_user.github_url %}<a href="{{ public_user.github_url }}" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><i class="bi bi-github"></i></a>{% endif %}
-                    {% if public_user.linkedin_url %}<a href="{{ public_user.linkedin_url }}" target="_blank" rel="noopener" title="LinkedIn" aria-label="LinkedIn"><i class="bi bi-linkedin"></i></a>{% endif %}
-                    {% if public_user.twitter_url %}<a href="{{ public_user.twitter_url }}" target="_blank" rel="noopener" title="X" aria-label="X"><i class="bi bi-twitter-x"></i></a>{% endif %}
+                    {% if public_user.personal_url %}<a href="{{ public_user.personal_url }}" target="_blank" rel="noopener" title="Website" aria-label="Website"><i class="bi bi-globe" aria-hidden="true"></i></a>{% endif %}
+                    {% if public_user.github_url %}<a href="{{ public_user.github_url }}" target="_blank" rel="noopener" title="GitHub" aria-label="GitHub"><i class="bi bi-github" aria-hidden="true"></i></a>{% endif %}
+                    {% if public_user.linkedin_url %}<a href="{{ public_user.linkedin_url }}" target="_blank" rel="noopener" title="LinkedIn" aria-label="LinkedIn"><i class="bi bi-linkedin" aria-hidden="true"></i></a>{% endif %}
+                    {% if public_user.twitter_url %}<a href="{{ public_user.twitter_url }}" target="_blank" rel="noopener" title="X" aria-label="X"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>{% endif %}
                 </div>
                 {% endif %}
             </div>
