@@ -7,20 +7,20 @@
     <!-- Top part: the links shown in the header on larger screens -->
     <div class="mobile-menu-top">
         <a class="mobile-menu-link" href="{% url "competitions:public" %}">
-            <i class="trophy icon"></i>
+            <i class="bi bi-trophy-fill" aria-hidden="true"></i>
             Benchmarks/Competitions
         </a>
         <a class="mobile-menu-link" href="{% url "datasets:public" %}">
-            <i class="database icon"></i>
+            <i class="bi bi-database-fill" aria-hidden="true"></i>
             Datasets
         </a>
         <a class="mobile-menu-link" href="{% url "papers:list" %}">
-            <i class="file alternate outline icon"></i>
+            <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
             Papers
         </a>
         {% if user.is_authenticated %}
             <div class="mobile-menu-link mobile-menu-user">
-                <i class="user icon"></i>
+                <i class="bi bi-person-fill" aria-hidden="true"></i>
                 {{ request.user.username }}
             </div>
         {% else %}

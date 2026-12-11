@@ -5,28 +5,28 @@
         <div if="{!editing}">
             <div class="profile-header">
                 <!-- First letter of the name when there is no photo -->
-                <div class="bc-logo profile-photo">
+                <div class="profile-photo">
                     <img if="{selected_user.photo}" src="{selected_user.photo}" alt="">
                     <span if="{!selected_user.photo}">{photo_letter}</span>
                 </div>
 
                 <div class="profile-identity">
                     <h1 if="{profile_name}" class="profile-name">{profile_name} <span if="{bracket_name}" class="profile-display-name">({bracket_name})</span></h1>
-                    <p if="{selected_user.email}" class="profile-email"><i class="bi bi-envelope"></i>{selected_user.email}</p>
-                    <p class="profile-username"><i class="bi bi-person"></i>{selected_user.username}</p>
+                    <p if="{selected_user.email}" class="profile-email"><i class="bi bi-envelope" aria-hidden="true"></i>{selected_user.email}</p>
+                    <p class="profile-username"><i class="bi bi-person" aria-hidden="true"></i>{selected_user.username}</p>
 
                     <div if="{has_links}" class="profile-links">
-                        <a if="{selected_user.personal_url}" href="{selected_user.personal_url}" target="_blank" title="Website" aria-label="Website"><i class="bi bi-globe"></i></a>
-                        <a if="{selected_user.github_url}" href="{selected_user.github_url}" target="_blank" title="GitHub" aria-label="GitHub"><i class="bi bi-github"></i></a>
-                        <a if="{selected_user.linkedin_url}" href="{selected_user.linkedin_url}" target="_blank" title="LinkedIn" aria-label="LinkedIn"><i class="bi bi-linkedin"></i></a>
-                        <a if="{selected_user.twitter_url}" href="{selected_user.twitter_url}" target="_blank" title="X" aria-label="X"><i class="bi bi-twitter-x"></i></a>
+                        <a if="{selected_user.personal_url}" href="{selected_user.personal_url}" target="_blank" title="Website" aria-label="Website"><i class="bi bi-globe" aria-hidden="true"></i></a>
+                        <a if="{selected_user.github_url}" href="{selected_user.github_url}" target="_blank" title="GitHub" aria-label="GitHub"><i class="bi bi-github" aria-hidden="true"></i></a>
+                        <a if="{selected_user.linkedin_url}" href="{selected_user.linkedin_url}" target="_blank" title="LinkedIn" aria-label="LinkedIn"><i class="bi bi-linkedin" aria-hidden="true"></i></a>
+                        <a if="{selected_user.twitter_url}" href="{selected_user.twitter_url}" target="_blank" title="X" aria-label="X"><i class="bi bi-twitter-x" aria-hidden="true"></i></a>
                     </div>
                 </div>
 
                 <div class="profile-actions">
                     <!-- Why the slug: the public page finds users by slug, which can differ from the username -->
-                    <a class="settings-button settings-button-secondary" href="/user/{selected_user.slug}/" target="_blank" rel="noopener">View public profile</a>
-                    <button type="button" class="settings-button" onclick="{start_editing}">Edit Profile</button>
+                    <a class="cb-button cb-button-secondary" href="/user/{selected_user.slug}/" target="_blank" rel="noopener">View public profile</a>
+                    <button type="button" class="cb-button cb-button-primary" onclick="{start_editing}">Edit Profile</button>
                 </div>
             </div>
 
@@ -47,7 +47,7 @@
 
             <!-- Shown when nothing is filled in -->
             <div if="{is_empty}" class="profile-details">
-                <button type="button" class="profile-add-button" onclick="{start_editing}">Complete your profile</button>
+                <button type="button" class="cb-button cb-button-link" onclick="{start_editing}">Complete your profile</button>
             </div>
         </div>
 

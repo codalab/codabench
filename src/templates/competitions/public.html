@@ -4,9 +4,9 @@
 {% block title %}Public Benchmarks and Competitions - Codabench{% endblock %}
 
 {% block content %}
-    <div class="hb-section">
-        <div class="hb-header">
-            <h1 class="hb-title">Public Benchmarks and Competitions</h1>
+    <div class="page-section">
+        <div class="page-section-header">
+            <h1 class="page-section-title">Public Benchmarks and Competitions</h1>
             {% if user.is_authenticated %}
                 <div class="public-competitions-actions">
                     <a class="cb-button cb-button-primary" href="{% url 'competitions:create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i>Create</a>
@@ -29,27 +29,27 @@
             <form class="public-competitions-filters" id="public-competitions-filters" method="get" autocomplete="off" data-default-filter-mode="{{ default_filter_mode }}">
                 <div class="public-competitions-toolbar">
                     <div class="public-competitions-search">
-                        <i class="bi bi-search"></i>
+                        <i class="bi bi-search" aria-hidden="true"></i>
                         <input type="search" name="search" value="{{ filters.search }}" placeholder="Search by title or organizer" aria-label="Search by title or organizer">
                     </div>
 
                     <button type="button" class="cb-button cb-button-secondary public-competitions-tool-button" id="public-competitions-filters-button" aria-expanded="false" aria-controls="public-competitions-filters-panel">
-                        <i class="bi bi-funnel"></i>Filters
+                        <i class="bi bi-funnel" aria-hidden="true"></i>Filters
                         {% if active_filter_count %}<span class="public-competitions-badge">{{ active_filter_count }}</span>{% endif %}
-                        <i class="bi bi-chevron-down public-competitions-chevron"></i>
+                        <i class="bi bi-chevron-down public-competitions-chevron" aria-hidden="true"></i>
                     </button>
 
                     <div class="public-competitions-sort">
                         <button type="button" class="cb-button cb-button-secondary public-competitions-tool-button" id="public-competitions-sort-button" aria-haspopup="true" aria-expanded="false" aria-controls="public-competitions-sort-menu">
-                            <i class="bi bi-sort-down"></i>
+                            <i class="bi bi-sort-down" aria-hidden="true"></i>
                             <span class="public-competitions-tool-label">Sort:</span>
                             <span class="public-competitions-tool-value">{{ selected_sort_label }}</span>
-                            <i class="bi bi-chevron-down public-competitions-chevron"></i>
+                            <i class="bi bi-chevron-down public-competitions-chevron" aria-hidden="true"></i>
                         </button>
                         <div class="public-competitions-sort-menu" id="public-competitions-sort-menu" hidden>
                             {% for option in sort_options %}
                                 <a class="public-competitions-sort-option{% if option.is_selected %} public-competitions-sort-option-selected{% endif %}" href="?{{ option.query }}"{% if option.is_selected %} aria-current="true"{% endif %}>
-                                    {{ option.label }}<i class="bi bi-check-lg public-competitions-check"></i>
+                                    {{ option.label }}<i class="bi bi-check-lg public-competitions-check" aria-hidden="true"></i>
                                 </a>
                             {% endfor %}
                         </div>
@@ -108,11 +108,11 @@
                                         <button type="button" class="cb-button cb-button-secondary public-competitions-dropdown-button" aria-expanded="false" aria-controls="public-competitions-tags-{{ forloop.counter }}">
                                             {{ category.name }}
                                             {% if category.selected_count %}<span class="public-competitions-badge">{{ category.selected_count }}</span>{% endif %}
-                                            <i class="bi bi-chevron-down public-competitions-chevron"></i>
+                                            <i class="bi bi-chevron-down public-competitions-chevron" aria-hidden="true"></i>
                                         </button>
                                         <div class="public-competitions-dropdown-menu" id="public-competitions-tags-{{ forloop.counter }}" hidden>
                                             <div class="public-competitions-tag-search">
-                                                <i class="bi bi-search"></i>
+                                                <i class="bi bi-search" aria-hidden="true"></i>
                                                 {# No name: the text only filters this list and is not sent #}
                                                 <input type="search" placeholder="Find a tag" aria-label="Find a tag in {{ category.name }}">
                                             </div>
@@ -138,7 +138,7 @@
                         <span class="public-competitions-pill">
                             {% if pill.prefix %}<span class="public-competitions-pill-prefix">{{ pill.prefix }}</span>{% endif %}
                             {{ pill.label }}
-                            <a href="?{{ pill.query }}" aria-label="Remove {% if pill.prefix %}{{ pill.prefix }} {% endif %}{{ pill.label }}"><i class="bi bi-x-lg"></i></a>
+                            <a href="?{{ pill.query }}" aria-label="Remove {% if pill.prefix %}{{ pill.prefix }} {% endif %}{{ pill.label }}"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         </span>
                     {% endfor %}
                     <a class="public-competitions-clear" href="{{ clear_filters_url }}">Clear all</a>
@@ -147,7 +147,7 @@
         {% endif %}
 
         {% if competitions %}
-            <div class="hb-grid">
+            <div class="card-grid">
                 {% for competition in competitions %}
                     {% include "components/benchmark_card.html" with benchmark=competition %}
                 {% endfor %}

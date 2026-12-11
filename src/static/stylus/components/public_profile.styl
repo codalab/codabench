@@ -29,11 +29,9 @@
     align-items flex-start
     gap 24px
 
-// Why bc-logo too: it must come after the home page logo size to replace it
-.bc-logo.public-profile-photo
-    width 120px
-    height 120px
-    font-size 44px
+// The profile photo, or the first letter of the name when there is no photo
+.public-profile-photo
+    logo-tile(120px, 44px)
 
 // The width makes the text wrap under the photo on small phones
 .public-profile-identity
@@ -130,11 +128,9 @@
         transform translateY(-3px)
         box-shadow 0 8px 20px rgba(27, 47, 64, 0.12)
 
-// Why bc-logo too: it must come after the home page logo size to replace it
-.bc-logo.public-profile-org-logo
-    width 40px
-    height 40px
-    font-size 16px
+// The organization logo, or the first letter of its name when there is no logo
+.public-profile-org-logo
+    logo-tile(40px, 16px)
 
 // A long name is cut with "..."
 .public-profile-org-name
@@ -144,7 +140,7 @@
     text-overflow ellipsis
 
 // 2 competitions per row. Why: the profile is narrower than the home page, 3 cards would be too small.
-.hb-grid.public-profile-competition-grid
+.card-grid.public-profile-competition-grid
     grid-template-columns repeat(2, minmax(0, 1fr))
 
 /* Tablets: 2 organizations per row */
@@ -162,5 +158,5 @@
         gap 2px
 
     .public-profile-org-grid,
-    .hb-grid.public-profile-competition-grid
+    .card-grid.public-profile-competition-grid
         grid-template-columns minmax(0, 1fr)

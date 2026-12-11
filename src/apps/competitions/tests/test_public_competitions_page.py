@@ -38,7 +38,7 @@ class PublicCompetitionsListTests(TestCase):
 
         content = self.client.get(reverse('competitions:public')).content.decode()
 
-        assert '<h1 class="hb-title">Public Benchmarks and Competitions</h1>' in content
+        assert '<h1 class="page-section-title">Public Benchmarks and Competitions</h1>' in content
 
     def test_page_uses_the_home_page_cards(self):
         """
@@ -49,7 +49,7 @@ class PublicCompetitionsListTests(TestCase):
 
         content = self.client.get(reverse('competitions:public')).content.decode()
 
-        assert 'class="bc-card"' in content
+        assert 'class="benchmark-card"' in content
         assert f'href="/competitions/{competition.id}/"' in content
 
     def test_page_does_not_show_the_organizer_email(self):
@@ -465,7 +465,7 @@ class PublicCompetitionsTagFilterTests(TestCase):
         ]
         expected_url = f"{reverse('competitions:public')}?tags={self.neurips.id}"
         assert (
-            f'<a class="bc-tag bc-tag-match" href="{expected_url}" style="--tag-color: {self.conference.color};" title="Conference">NeurIPS</a>'
+            f'<a class="benchmark-card-tag benchmark-card-tag-match" href="{expected_url}" style="--tag-color: {self.conference.color};" title="Conference">NeurIPS</a>'
             in response.content.decode()
         )
 

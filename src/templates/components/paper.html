@@ -4,7 +4,7 @@
 <article class="paper-card">
     {% if paper.url %}
         <!-- Makes the whole card clickable -->
-        <a class="bc-stretched" href="{{ paper.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ paper.title }}"></a>
+        <a class="stretched-link" href="{{ paper.url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ paper.title }}"></a>
     {% endif %}
 
     <div class="paper-card-main">
@@ -13,7 +13,7 @@
                 <img src="{{ paper.thumbnail.url }}" alt="" loading="lazy">
             {% else %}
                 <div class="paper-card-placeholder" aria-hidden="true">
-                    <i class="bi bi-file-earmark-text"></i>
+                    <i class="bi bi-file-earmark-text" aria-hidden="true"></i>
                 </div>
             {% endif %}
         </div>
@@ -32,13 +32,13 @@
     </div>
 
     <div class="paper-card-footer">
-        <div class="bc-pills">
+        <div class="benchmark-card-pills">
             {% if paper.publication_date %}
-                <span class="bc-pill" title="Publication date">
+                <span class="benchmark-card-pill" title="Publication date">
                     <i class="bi bi-calendar-event" aria-hidden="true"></i>{{ paper.publication_date|date:"M d, Y" }}
                 </span>
             {% endif %}
-            <span class="bc-pill" title="Citations">
+            <span class="benchmark-card-pill" title="Citations">
                 <i class="bi bi-quote" aria-hidden="true"></i>{{ paper.citation_count|intcomma }}
             </span>
         </div>
@@ -46,7 +46,7 @@
         {% if paper.pdf_url %}
             <div class="paper-card-actions">
                 <a class="cb-button cb-button-small cb-button-secondary" href="{{ paper.pdf_url }}" target="_blank" rel="noopener noreferrer">
-                    <i class="file pdf outline icon"></i>PDF
+                    <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>PDF
                 </a>
             </div>
         {% endif %}
