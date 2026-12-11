@@ -58,7 +58,8 @@ COMPETITION_FIELDS = [
     "contact_email",
     "fact_sheet",
     "forum_enabled",
-    "enable_human_in_the_loop"
+    "enable_human_in_the_loop",
+    "report",
 ]
 
 TASK_FIELDS = [
@@ -66,11 +67,11 @@ TASK_FIELDS = [
     "description",
     "key",
     "is_public",
+    "ingestion_only_during_scoring",
 ]
 SOLUTION_FIELDS = [
     "name",
     "description",
-    "tasks",
     "key",
 ]
 
@@ -89,16 +90,19 @@ PHASE_FIELDS = [
     "hide_prediction_output",
     "hide_score_output",
 ]
-PHASE_FILES = [
+TASK_FILES = [
     "input_data",
     "reference_data",
     "scoring_program",
     "ingestion_program",
+]
+PHASE_FILES = [
     "public_data",
     "starting_kit",
 ]
 PAGE_FIELDS = ["title"]
 LEADERBOARD_FIELDS = [
+    "primary_index",
     "title",
     "key",
     "hidden",
@@ -728,28 +732,46 @@ def create_competition_dump(competition_pk, keys_instead_of_files=False):
             page_file_name = f"{slugify(page.title)}-{page.pk}.md"
             temp_page_data["file"] = page_file_name
             yaml_data["pages"].append(temp_page_data)
-            zip_file.writestr(temp_page_data["file"], page.content)
+            zip_file.writestr(temp_page_data["file"], page.content or "")
 
-        # -------- Competition Tasks/Solutions -------
+        # -------- Data files -------
+        # Each data file is written only once, even if several tasks or phases use it
+        dumped_files = {}
+
+        def dump_data_file(dataset, file_type):
+            """Returns the dataset's file name in the zip (or its key), or None if there is no file"""
+            if not dataset:
+                return None
+            if keys_instead_of_files:
+                return str(dataset.key)
+            if not dataset.data_file:
+                logger.warning(f"Could not find data file for dataset object: {dataset.pk}")
+                return None
+            if dataset.pk not in dumped_files:
+                file_name = f"{file_type}-{dataset.pk}.zip"
+                try:
+                    zip_file.writestr(file_name, dataset.data_file.read())
+                except OSError:
+                    logger.error(
+                        f"The file field is set, but no actual"
+                        f" file was found for dataset: {dataset.pk} with name {dataset.name}"
+                    )
+                    return None
+                dumped_files[dataset.pk] = file_name
+            return dumped_files[dataset.pk]
+
+        # -------- Competition Tasks -------
+        # A task shared by several phases is written only once. Tasks are ordered by pk
+        # so that they are re-created in the same order, which keeps their order in phases.
+        tasks = sorted(
+            {task.pk: task for phase in comp.phases.all() for task in phase.tasks.all()}.values(),
+            key=lambda task: task.pk,
+        )
+        task_indexes = {task.pk: index for index, task in enumerate(tasks)}
 
         yaml_data["tasks"] = []
-        yaml_data["solutions"] = []
-
-        task_solution_pairs = {}
-        tasks = [task for phase in comp.phases.all() for task in phase.tasks.all()]
-
-        index_two = 0
-
-        # Go through all tasks
         for index, task in enumerate(tasks):
-
-            task_solution_pairs[task.id] = {
-                "index": index,
-                "solutions": {"ids": [], "indexes": []},
-            }
-
             temp_task_data = {"index": index}
-
             for field in TASK_FIELDS:
                 data = getattr(task, field, "")
                 # If keys_instead of files is not true and field is key, then skip this filed
@@ -758,83 +780,68 @@ def create_competition_dump(competition_pk, keys_instead_of_files=False):
                 if field == "key":
                     data = str(data)
                 temp_task_data[field] = data
-
-            for file_type in PHASE_FILES:
-                if hasattr(task, file_type):
-                    temp_dataset = getattr(task, file_type)
-                    if temp_dataset:
-                        if temp_dataset.data_file:
-                            if keys_instead_of_files:
-                                temp_task_data[file_type] = str(temp_dataset.key)
-                            else:
-                                try:
-                                    temp_task_data[file_type] = (
-                                        f"{file_type}-{task.pk}.zip"
-                                    )
-                                    zip_file.writestr(
-                                        temp_task_data[file_type],
-                                        temp_dataset.data_file.read(),
-                                    )
-                                except OSError:
-                                    logger.error(
-                                        f"The file field is set, but no actual"
-                                        f" file was found for dataset: {temp_dataset.pk} with name {temp_dataset.name}"
-                                    )
-                        else:
-                            logger.warning(
-                                f"Could not find data file for dataset object: {temp_dataset.pk}"
-                            )
-            # Now for all of our solutions for the tasks, write those too
-            for solution in task.solutions.all():
-                # for index_two, solution in enumerate(task.solutions.all()):
-                #     temp_index = index_two
-                # IF OUR SOLUTION WAS ALREADY ADDED
-                if solution.id in task_solution_pairs[task.id]["solutions"]["ids"]:
-                    for solution_data in yaml_data["solutions"]:
-                        if solution_data["key"] == solution.key:
-                            solution_data["tasks"].append(task.id)
-                            break
-                    break
-                # Else if our index is already taken
-                elif index_two in task_solution_pairs[task.id]["solutions"]["indexes"]:
-                    index_two += 1
-                task_solution_pairs[task.id]["solutions"]["indexes"].append(index_two)
-                task_solution_pairs[task.id]["solutions"]["ids"].append(solution.id)
-
-                temp_solution_data = {"index": index_two}
-                for field in SOLUTION_FIELDS:
-                    if hasattr(solution, field):
-                        data = getattr(solution, field, "")
-                        if field == "key":
-                            data = str(data)
-                        temp_solution_data[field] = data
-                if solution.data:
-                    temp_dataset = getattr(solution, "data")
-                    if temp_dataset:
-                        if temp_dataset.data_file:
-                            try:
-                                temp_solution_data["path"] = (
-                                    f"solution-{solution.pk}.zip"
-                                )
-                                zip_file.writestr(
-                                    temp_solution_data["path"],
-                                    temp_dataset.data_file.read(),
-                                )
-                            except OSError:
-                                logger.error(
-                                    f"The file field is set, but no actual"
-                                    f" file was found for dataset: {temp_dataset.pk} with name {temp_dataset.name}"
-                                )
-                        else:
-                            logger.warning(
-                                f"Could not find data file for dataset object: {temp_dataset.pk}"
-                            )
-                # TODO: Make sure logic here is right. Needs to be outputted as a list, but what others can we tie to?
-                temp_solution_data["tasks"] = [index]
-                yaml_data["solutions"].append(temp_solution_data)
-                index_two += 1
-            # End for loop for solutions; Append tasks data
+            for file_type in TASK_FILES:
+                file_name = dump_data_file(getattr(task, file_type), file_type)
+                if file_name:
+                    temp_task_data[file_type] = file_name
             yaml_data["tasks"].append(temp_task_data)
+
+        # -------- Competition Solutions -------
+        # A solution shared by several tasks is written only once
+        yaml_data["solutions"] = []
+        solution_indexes = {}
+        for task in tasks:
+            for solution in task.solutions.all():
+                if solution.pk in solution_indexes:
+                    continue
+                temp_solution_data = {"index": len(yaml_data["solutions"])}
+                for field in SOLUTION_FIELDS:
+                    data = getattr(solution, field, "")
+                    # With files, the solution is re-created from its file instead of being linked by key
+                    if not keys_instead_of_files and field == "key":
+                        continue
+                    if field == "key":
+                        data = str(data)
+                    temp_solution_data[field] = data
+                path = dump_data_file(solution.data, "solution")
+                if path:
+                    temp_solution_data["path"] = path
+                elif not keys_instead_of_files:
+                    logger.warning(f"Skipping solution {solution.pk} because it has no data file")
+                    continue
+                temp_solution_data["tasks"] = [
+                    task_indexes[solution_task.pk]
+                    for solution_task in solution.tasks.all()
+                    if solution_task.pk in task_indexes
+                ]
+                solution_indexes[solution.pk] = temp_solution_data["index"]
+                yaml_data["solutions"].append(temp_solution_data)
+
+        # -------- Leaderboards -------
+        # Have to grab leaderboards from phases
+        leaderboards = Leaderboard.objects.filter(
+            id__in=comp.phases.all().values_list("leaderboard", flat=True)
+        ).order_by("pk")
+        leaderboard_indexes = {leaderboard.pk: index for index, leaderboard in enumerate(leaderboards)}
+
+        yaml_data["leaderboards"] = []
+        for index, leaderboard in enumerate(leaderboards):
+            ldb_data = {"index": index}
+            for field in LEADERBOARD_FIELDS:
+                if hasattr(leaderboard, field):
+                    ldb_data[field] = getattr(leaderboard, field, "")
+            ldb_data["columns"] = []
+            for column in leaderboard.columns.all():
+                col_data = {}
+                for field in COLUMN_FIELDS:
+                    if hasattr(column, field):
+                        value = getattr(column, field, "")
+                        if field == "computation_indexes" and value is not None:
+                            value = value.split(",")
+                        if value is not None:
+                            col_data[field] = value
+                ldb_data["columns"].append(col_data)
+            yaml_data["leaderboards"].append(ldb_data)
 
         # -------- Competition Phases -------
 
@@ -853,51 +860,30 @@ def create_competition_dump(competition_pk, keys_instead_of_files=False):
                         temp_phase_data["max_submissions"] = getattr(phase, field)
                     else:
                         temp_phase_data[field] = getattr(phase, field, "")
-            task_indexes = [
-                task_solution_pairs[task.id]["index"] for task in phase.tasks.all()
-            ]
-            temp_phase_data["tasks"] = task_indexes
-            temp_phase_solutions = []
-            for task in phase.tasks.all():
-                temp_phase_solutions += task_solution_pairs[task.id]["solutions"][
-                    "indexes"
-                ]
-            temp_phase_data["solutions"] = temp_phase_solutions
+            phase_tasks = phase.tasks.all()
+            temp_phase_data["tasks"] = [task_indexes[task.pk] for task in phase_tasks]
+            temp_phase_data["solutions"] = sorted({
+                solution_indexes[solution.pk]
+                for task in phase_tasks
+                for solution in task.solutions.all()
+                if solution.pk in solution_indexes
+            })
+            for file_type in PHASE_FILES:
+                file_name = dump_data_file(getattr(phase, file_type), file_type)
+                if file_name:
+                    temp_phase_data[file_type] = file_name
+            if phase.leaderboard_id in leaderboard_indexes:
+                temp_phase_data["leaderboard"] = leaderboard_indexes[phase.leaderboard_id]
             yaml_data["phases"].append(temp_phase_data)
         yaml_data["phases"] = sorted(
             yaml_data["phases"], key=lambda phase: phase["index"]
         )
 
         # -------- Tags -------
-        yaml_data["tags"] = [
-            {"name": tag.name, "category": tag.category.name}
-            for tag in comp.tags.select_related("category").all()
-        ]
-
-        # -------- Leaderboards -------
-
-        yaml_data["leaderboards"] = []
-        # Have to grab leaderboards from phases
-        leaderboards = Leaderboard.objects.filter(
-            id__in=comp.phases.all().values_list("leaderboard", flat=True)
-        )
-        for index, leaderboard in enumerate(leaderboards):
-            ldb_data = {"index": index}
-            for field in LEADERBOARD_FIELDS:
-                if hasattr(leaderboard, field):
-                    ldb_data[field] = getattr(leaderboard, field, "")
-            ldb_data["columns"] = []
-            for column in leaderboard.columns.all():
-                col_data = {}
-                for field in COLUMN_FIELDS:
-                    if hasattr(column, field):
-                        value = getattr(column, field, "")
-                        if field == "computation_indexes" and value is not None:
-                            value = value.split(",")
-                        if value is not None:
-                            col_data[field] = value
-                ldb_data["columns"].append(col_data)
-            yaml_data["leaderboards"].append(ldb_data)
+        # Same format as in competition bundles: {category: [tag names]}
+        yaml_data["tags"] = {}
+        for tag in comp.tags.select_related("category").all():
+            yaml_data["tags"].setdefault(tag.category.name, []).append(tag.name)
 
         # ------- Finalize --------
         logger.info(f"YAML data to be written is: {yaml_data}")
