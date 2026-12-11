@@ -8,19 +8,38 @@
         </div>
     </div>
 
-    <div class="server-status-metric metric-pending"
-         title="Submitting and Submitted">
-        <div class="metric-label">Pending</div>
+    <div class="server-status-metric metric-pending">
+        <div class="metric-label">Submitting</div>
         <div class="metric-value">
-            {{ submission_counts.pending }}
+            {{ submission_counts.submitting }}
         </div>
     </div>
 
-    <div class="server-status-metric metric-running"
-         title="Preparing, Running and Scoring">
+    <div class="server-status-metric metric-pending">
+        <div class="metric-label">Submitted</div>
+        <div class="metric-value">
+            {{ submission_counts.submitted }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-preparing">
+        <div class="metric-label">Preparing</div>
+        <div class="metric-value">
+            {{ submission_counts.preparing }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-running">
         <div class="metric-label">Running</div>
         <div class="metric-value">
             {{ submission_counts.running }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-running">
+        <div class="metric-label">Scoring</div>
+        <div class="metric-value">
+            {{ submission_counts.scoring }}
         </div>
     </div>
 

@@ -797,15 +797,11 @@ class ServerStatusView(LoginRequiredMixin, TemplateView):
         submission_counts = {
             'total': sum(status_counts.values()),
             'potentially_stuck': potentially_stuck_count,
-            'pending': (
-                status_counts.get(Submission.SUBMITTING, 0)
-                + status_counts.get(Submission.SUBMITTED, 0)
-            ),
-            'running': (
-                status_counts.get(Submission.PREPARING, 0)
-                + status_counts.get(Submission.RUNNING, 0)
-                + status_counts.get(Submission.SCORING, 0)
-            ),
+            'submitting': status_counts.get(Submission.SUBMITTING, 0),
+            'submitted': status_counts.get(Submission.SUBMITTED, 0),
+            'preparing': status_counts.get(Submission.PREPARING, 0),
+            'running': status_counts.get(Submission.RUNNING, 0),
+            'scoring': status_counts.get(Submission.SCORING, 0),
             'awaiting_validation': status_counts.get(
                 Submission.AWAITING_VALIDATION, 0
             ),
