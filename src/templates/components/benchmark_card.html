@@ -59,7 +59,7 @@
                 <i class="bi bi-tag bc-tag-icon" aria-hidden="true"></i>
                 {% for tag in benchmark.tags %}
                     {# Matching tags are the ones the visitor filters by. They come first, so they are never hidden. #}
-                    <span class="bc-tag{% if tag.is_match %} bc-tag-match{% endif %}" title="{{ tag.category }}">{{ tag.name }}</span>
+                    <a class="bc-tag{% if tag.is_match %} bc-tag-match{% endif %}" href="{% url 'competitions:public' %}?tags={{ tag.id }}" style="--tag-color: {{ tag.color }};" title="{{ tag.category }}">{{ tag.name }}</a>
                 {% endfor %}
                 <span class="bc-tag-more" hidden></span>
             </div>

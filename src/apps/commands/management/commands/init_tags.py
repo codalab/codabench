@@ -1,6 +1,6 @@
 from django.core.management.base import BaseCommand
 from competitions.models import Tag, TagCategory
-from competitions.default_tags import DEFAULT_TAXONOMY
+from competitions.default_tags import DEFAULT_TAXONOMY, DEFAULT_CATEGORY_COLORS
 from factories import TagFactory, TagCategoryFactory
 
 
@@ -24,7 +24,7 @@ class Command(BaseCommand):
             TagCategory.objects.all().delete()
 
         for category_name, tag_names in DEFAULT_TAXONOMY.items():
-            category = TagCategoryFactory(name=category_name)
+            category = TagCategoryFactory(name=category_name, color=DEFAULT_CATEGORY_COLORS[category_name])
             for tag_name in tag_names:
                 TagFactory(name=tag_name, category=category)
 

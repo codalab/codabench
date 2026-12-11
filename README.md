@@ -34,7 +34,6 @@ For more information about installation, checkout [Codabench Basic Installation 
 
 ## License
 
-Copyright (c) 2020-2022, Université Paris-Saclay.
 This software is released under the Apache License 2.0 (the "License"); you may not use the software except in compliance with the License.
 
 The text of the Apache License 2.0 can be found online at:

@@ -190,6 +190,7 @@
 
         self.update_queues = function (filters) {
             filters = filters || {}
+            _.defaults(filters, {page_size: 25})
             let show_public_queues = $(self.refs.public).prop('checked')
             if (show_public_queues) {
                 filters.public = true

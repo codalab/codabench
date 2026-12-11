@@ -469,7 +469,11 @@ class HomePageBenchmarkSectionsTests(TestCase):
 
         content = self.get_home().content.decode()
 
-        assert '<span class="bc-tag" title="Domain">Computer Vision</span>' in content
+        expected_url = f"{reverse('competitions:public')}?tags={tag.id}"
+        assert (
+            f'<a class="bc-tag" href="{expected_url}" style="--tag-color: {category.color};" title="Domain">Computer Vision</a>'
+            in content
+        )
 
     def test_card_shows_no_tags_text(self):
         """

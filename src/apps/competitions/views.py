@@ -30,8 +30,8 @@ class CompetitionManagement(LoginRequiredMixin, TemplateView):
 
 class CompetitionPublic(TemplateView):
     template_name = 'competitions/public.html'
-    # Why: 12 fills 4 full rows of 3 cards
-    competitions_per_page = 12
+    # Why: 21 fills 7 full rows of 3 cards
+    competitions_per_page = 21
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

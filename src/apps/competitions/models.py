@@ -5,6 +5,7 @@ import io
 import botocore.exceptions
 from django.conf import settings
 from django.core.files.base import ContentFile
+from django.core.validators import RegexValidator
 from django.db import models, transaction
 from django.db.models import Q
 from django.urls import reverse
@@ -24,8 +25,19 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+hex_color_validator = RegexValidator(
+    regex=r'^#[0-9A-Fa-f]{6}$',
+    message="Color must be a valid hex code (e.g. #2185d0).",
+)
+
+
 class TagCategory(models.Model):
     name = models.CharField(max_length=256, unique=True, default="Other")
+    color = models.CharField(
+        max_length=7,
+        default="#f1f4f7",
+        validators=[hex_color_validator]
+    )
 
     class Meta:
         verbose_name_plural = "Tag categories"
@@ -596,8 +608,30 @@ class Submission(models.Model):
             ),
             models.Index(
                 fields=['phase'],
-                condition=models.Q(leaderboard__isnull=False, is_soft_deleted=False),
+                condition=models.Q(
+                    leaderboard__isnull=False,
+                    is_soft_deleted=False,
+                ),
                 name='sub_phase_on_lb_idx',
+            ),
+            models.Index(
+                fields=['-created_when', '-id'],
+                condition=models.Q(is_soft_deleted=False),
+                name='sub_active_created_idx',
+            ),
+            models.Index(
+                fields=['status'],
+                condition=models.Q(
+                    is_soft_deleted=False,
+                    status__in=[
+                        'Submitting',
+                        'Submitted',
+                        'Preparing',
+                        'Running',
+                        'Scoring',
+                    ],
+                ),
+                name='sub_pending_status_idx',
             ),
         ]
 
@@ -819,14 +853,20 @@ class Submission(models.Model):
             if self.has_children:
                 for sub in self.children.all():
                     sub.cancel(status=status)
-            celery_app = app
-            # If a custom queue is set, we need to fetch the appropriate celery app
-            # NOTE: We fetch the queue from submission and not from competition to be sure that we are using the correct queue
-            # Originally we were using queue from the competition (self.phase.competition.queue)
-            if self.queue:
-                celery_app = app_for_vhost(str(self.queue.vhost))
-            # We need to convert the UUID given by celery into a byte like object otherwise it won't work
-            celery_app.control.revoke(str(self.celery_task_id), terminate=True)
+            # No task id means the submission was never sent to a compute worker: nothing to revoke
+            if self.celery_task_id:
+                celery_app = app
+                # If a custom queue is set, we need to fetch the appropriate celery app
+                # NOTE: We fetch the queue from submission and not from competition to be sure that we are using the correct queue
+                # Originally we were using queue from the competition (self.phase.competition.queue)
+                if self.queue:
+                    celery_app = app_for_vhost(str(self.queue.vhost))
+                # Revoking can fail (e.g. broker unreachable for this queue), it must not prevent the cancellation
+                try:
+                    # We need to convert the UUID given by celery into a byte like object otherwise it won't work
+                    celery_app.control.revoke(str(self.celery_task_id), terminate=True)
+                except Exception:
+                    logger.exception(f"Could not revoke celery task of submission {self.pk}")
             self.status = status
             self.save()
             return True

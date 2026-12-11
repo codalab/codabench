@@ -4,7 +4,6 @@ import botocore
 import botocore.exceptions
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
 from django.urls import reverse
 from django.utils.timezone import now
 from decimal import Decimal
@@ -104,16 +103,31 @@ class Data(models.Model):
 
     @property
     def in_use(self):
-        from competitions.models import Competition
-        competitions_in_use = Competition.objects.filter(
-            Q(phases__tasks__ingestion_program=self) |
-            Q(phases__tasks__input_data=self) |
-            Q(phases__tasks__reference_data=self) |
-            Q(phases__tasks__scoring_program=self) |
-            Q(phases__starting_kit=self) |
-            Q(phases__public_data=self)
+        qs = Competition.objects.order_by()
+
+        competition_ids = qs.filter(
+            phases__tasks__ingestion_program=self
+        ).values_list('pk', flat=True).union(
+            qs.filter(
+                phases__tasks__input_data=self
+            ).values_list('pk', flat=True),
+            qs.filter(
+                phases__tasks__reference_data=self
+            ).values_list('pk', flat=True),
+            qs.filter(
+                phases__tasks__scoring_program=self
+            ).values_list('pk', flat=True),
+            qs.filter(
+                phases__starting_kit=self
+            ).values_list('pk', flat=True),
+            qs.filter(
+                phases__public_data=self
+            ).values_list('pk', flat=True),
+        )
+
+        return Competition.objects.filter(
+            pk__in=competition_ids
         ).values('pk', 'title').distinct()
-        return competitions_in_use
 
     def __str__(self):
         return f'{self.name}({self.id})'

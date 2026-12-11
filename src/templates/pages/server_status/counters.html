@@ -1,0 +1,93 @@
+{% load humanize %}
+
+<div class="server-status-metrics">
+
+    <div class="server-status-metric metric-total">
+        <div class="metric-label">Total submissions</div>
+        <div class="metric-value">
+            {{ submission_counts.total|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-pending">
+        <div class="metric-label">Submitting</div>
+        <div class="metric-value">
+            {{ submission_counts.submitting|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-pending">
+        <div class="metric-label">Submitted</div>
+        <div class="metric-value">
+            {{ submission_counts.submitted|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-preparing">
+        <div class="metric-label">Preparing</div>
+        <div class="metric-value">
+            {{ submission_counts.preparing|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-running">
+        <div class="metric-label">Running</div>
+        <div class="metric-value">
+            {{ submission_counts.running|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-running">
+        <div class="metric-label">Scoring</div>
+        <div class="metric-value">
+            {{ submission_counts.scoring|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-validation">
+        <div class="metric-label">Awaiting validation</div>
+        <div class="metric-value">
+            {{ submission_counts.awaiting_validation|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-finished">
+        <div class="metric-label">Finished</div>
+        <div class="metric-value">
+            {{ submission_counts.finished|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-failed">
+        <div class="metric-label">Failed</div>
+        <div class="metric-value">
+            {{ submission_counts.failed|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-cancelled">
+        <div class="metric-label">Cancelled</div>
+        <div class="metric-value">
+            {{ submission_counts.cancelled|intcomma }}
+        </div>
+    </div>
+
+    <div class="server-status-metric metric-stuck
+                {% if submission_counts.potentially_stuck %}has-anomalies{% endif %}"
+         title="Submissions exceeding indicative monitoring thresholds">
+        <div class="metric-label">
+            <i class="warning sign icon"></i>
+            Potentially stuck (48h)
+        </div>
+        <div class="metric-value">
+            {{ submission_counts.potentially_stuck|intcomma }}
+        </div>
+    </div>
+
+</div>
+
+{% if submission_counts.other %}
+    <div class="server-status-other-count">
+        Other statuses: {{ submission_counts.other|intcomma }}
+    </div>
+{% endif %}

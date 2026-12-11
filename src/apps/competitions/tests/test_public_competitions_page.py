@@ -5,6 +5,7 @@ from django.urls import reverse
 
 from competitions.models import Competition, Tag, TagCategory
 from competitions.public_competitions import read_date, read_tag_ids
+from competitions.views import CompetitionPublic
 from factories import UserFactory, CompetitionFactory, CompetitionParticipantFactory
 
 
@@ -273,29 +274,32 @@ class PublicCompetitionsSortTests(TestCase):
         ]
 
 
+PER_PAGE = CompetitionPublic.competitions_per_page
+
+
 class PublicCompetitionsPaginationTests(TestCase):
 
-    def test_first_page_shows_twelve_competitions_and_next_link_keeps_the_filters(self):
+    def test_first_page_shows_a_full_page_and_next_link_keeps_the_filters(self):
         """
-        Creates 13 competitions with a reward and opens the page with a search and Has a prize.
-        Expects 12 cards, "Page 1 of 2" and a Next link that keeps the search and the filter.
+        Creates one competition more than a page holds, with a reward, and opens the page with a search and Has a prize.
+        Expects a full page of cards, "Page 1 of 2" and a Next link that keeps the search and the filter.
         """
-        for number in range(13):
+        for number in range(PER_PAGE + 1):
             CompetitionFactory(title=f"Vision {number}", published=True, reward="prize")
 
         response = self.client.get(reverse('competitions:public'), {'search': 'vision', 'has_a_prize': 'true'})
         content = response.content.decode()
 
-        assert len(response.context['competitions']) == 12
+        assert len(response.context['competitions']) == PER_PAGE
         assert 'Page 1 of 2' in content
         assert 'href="?search=vision&amp;has_a_prize=true&amp;page=2" aria-label="Next page"' in content
 
     def test_second_page_shows_the_oldest_competition(self):
         """
-        Creates 13 competitions and opens page 2.
+        Creates one competition more than a page holds and opens page 2.
         Expects only the oldest competition and "Page 2 of 2".
         """
-        for number in range(13):
+        for number in range(PER_PAGE + 1):
             CompetitionFactory(title=f"Competition {number}", published=True)
 
         response = self.client.get(reverse('competitions:public'), {'page': 2})
@@ -305,15 +309,15 @@ class PublicCompetitionsPaginationTests(TestCase):
 
     def test_no_pagination_when_competitions_fit_on_one_page(self):
         """
-        Creates 12 competitions and opens the page.
-        Expects 12 cards and no pagination.
+        Creates exactly one page of competitions and opens the page.
+        Expects a full page of cards and no pagination.
         """
-        for number in range(12):
+        for number in range(PER_PAGE):
             CompetitionFactory(published=True)
 
         response = self.client.get(reverse('competitions:public'))
 
-        assert len(response.context['competitions']) == 12
+        assert len(response.context['competitions']) == PER_PAGE
         assert 'class="cb-pagination"' not in response.content.decode()
 
 
@@ -459,7 +463,11 @@ class PublicCompetitionsTagFilterTests(TestCase):
             ("Audio", False),
             ("NLP", False),
         ]
-        assert '<span class="bc-tag bc-tag-match" title="Conference">NeurIPS</span>' in response.content.decode()
+        expected_url = f"{reverse('competitions:public')}?tags={self.neurips.id}"
+        assert (
+            f'<a class="bc-tag bc-tag-match" href="{expected_url}" style="--tag-color: {self.conference.color};" title="Conference">NeurIPS</a>'
+            in response.content.decode()
+        )
 
     def test_tag_dropdowns_list_the_categories_and_tick_the_selected_tags(self):
         """

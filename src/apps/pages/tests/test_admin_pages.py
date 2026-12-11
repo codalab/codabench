@@ -5,6 +5,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from factories import CompetitionFactory, PhaseFactory, QueueFactory, SubmissionFactory, UserFactory
+from competitions.models import Submission
 
 
 class MonitorQueuesAccessTests(TestCase):
@@ -187,9 +188,10 @@ class SubmissionStatusAccessTests(TestCase):
     def setUp(self):
         self.url = reverse('pages:server_status')
 
-    def get_listed_submission_ids(self):
-        """Open the page and return the ids of the submissions it lists."""
-        response = self.client.get(self.url)
+    def get_listed_submission_ids(self, **params):
+        """Return the ids of submissions matching the requested filters."""
+        response = self.client.get(self.url, params)
+        assert response.status_code == 200
         return [submission.id for submission in response.context['submissions']]
 
     def create_queue_owned_by(self, user):
@@ -316,3 +318,273 @@ class SubmissionStatusAccessTests(TestCase):
         content = self.client.get(self.url).content.decode()
 
         assert f'side-nav-link-active" href="{self.url}"' in content
+
+    def test_filter_by_competition_id(self):
+        user = UserFactory()
+        competition = CompetitionFactory(created_by=user)
+        phase = PhaseFactory(competition=competition)
+
+        submission = SubmissionFactory(phase=phase)
+        SubmissionFactory(owner=user)
+
+        self.client.force_login(user)
+
+        assert self.get_listed_submission_ids(
+            competition_id=competition.pk
+        ) == [submission.pk]
+
+    def test_filter_by_status(self):
+        user = UserFactory()
+
+        running = SubmissionFactory(
+            owner=user,
+            status=Submission.RUNNING,
+        )
+        SubmissionFactory(
+            owner=user,
+            status=Submission.FINISHED,
+        )
+
+        self.client.force_login(user)
+
+        assert self.get_listed_submission_ids(
+            status=Submission.RUNNING
+        ) == [running.pk]
+
+    def test_filter_by_queue_id(self):
+        user = UserFactory()
+        queue = self.create_queue_owned_by(user)
+
+        submission = SubmissionFactory(owner=user, queue=queue)
+        SubmissionFactory(owner=user, queue=None)
+
+        self.client.force_login(user)
+
+        assert self.get_listed_submission_ids(
+            queue_id=queue.pk
+        ) == [submission.pk]
+
+    def test_filter_by_default_queue(self):
+        user = UserFactory()
+        queue = self.create_queue_owned_by(user)
+
+        submission = SubmissionFactory(owner=user, queue=None)
+        SubmissionFactory(owner=user, queue=queue)
+
+        self.client.force_login(user)
+
+        assert self.get_listed_submission_ids(
+            queue_id='default'
+        ) == [submission.pk]
+
+    def test_combined_filters(self):
+        user = UserFactory()
+        competition = CompetitionFactory(created_by=user)
+        phase = PhaseFactory(competition=competition)
+        queue = self.create_queue_owned_by(user)
+
+        matching = SubmissionFactory(
+            owner=user,
+            phase=phase,
+            queue=queue,
+            status=Submission.FINISHED,
+        )
+
+        SubmissionFactory(
+            owner=user,
+            phase=phase,
+            queue=queue,
+            status=Submission.FAILED,
+        )
+
+        SubmissionFactory(
+            owner=user,
+            phase=phase,
+            queue=None,
+            status=Submission.FINISHED,
+        )
+
+        SubmissionFactory(
+            owner=user,
+            queue=queue,
+            status=Submission.FINISHED,
+        )
+
+        self.client.force_login(user)
+
+        assert self.get_listed_submission_ids(
+            competition_id=competition.pk,
+            queue_id=queue.pk,
+            status=Submission.FINISHED,
+        ) == [matching.pk]
+
+    def test_filters_do_not_bypass_permissions(self):
+        user = UserFactory()
+        submission = SubmissionFactory()
+
+        self.client.force_login(user)
+
+        assert self.get_listed_submission_ids(
+            competition_id=submission.phase.competition_id
+        ) == []
+
+    def test_invalid_filters(self):
+        user = UserFactory()
+        SubmissionFactory(owner=user)
+
+        self.client.force_login(user)
+
+        invalid_filters = (
+            {'competition_id': 'invalid'},
+            {'competition_id': '-1'},
+            {'competition_id': '0'},
+            {'competition_id': '9999999999999999999'},
+            {'queue_id': 'invalid'},
+            {'queue_id': '-1'},
+            {'queue_id': '9999999999999999999'},
+            {'status': 'invalid'},
+        )
+
+        for params in invalid_filters:
+            with self.subTest(params=params):
+                assert self.get_listed_submission_ids(**params) == []
+
+    def test_show_child_submissions(self):
+        user = UserFactory()
+
+        parent = SubmissionFactory(
+            owner=user,
+            has_children=True,
+        )
+
+        child = SubmissionFactory(
+            owner=user,
+            phase=parent.phase,
+            parent=parent,
+        )
+
+        self.client.force_login(user)
+
+        assert self.get_listed_submission_ids() == [parent.pk]
+
+        assert set(self.get_listed_submission_ids(
+            show_child_submissions='true'
+        )) == {parent.pk, child.pk}
+
+        assert self.get_listed_submission_ids(
+            show_child_submissions='false'
+        ) == [parent.pk]
+
+        assert self.get_listed_submission_ids(
+            show_child_submissions='0'
+        ) == [parent.pk]
+
+    def test_filters_do_not_include_soft_deleted_submissions(self):
+        user = UserFactory()
+
+        SubmissionFactory(
+            owner=user,
+            status=Submission.FINISHED,
+            is_soft_deleted=True,
+        )
+
+        self.client.force_login(user)
+
+        assert self.get_listed_submission_ids(
+            status=Submission.FINISHED
+        ) == []
+
+    def test_status_counts_respect_permissions(self):
+        user = UserFactory()
+
+        SubmissionFactory(owner=user, status=Submission.FINISHED)
+        SubmissionFactory(owner=user, status=Submission.FAILED)
+
+        SubmissionFactory(status=Submission.FINISHED)
+
+        SubmissionFactory(
+            owner=user,
+            status=Submission.FINISHED,
+            is_soft_deleted=True,
+        )
+
+        self.client.force_login(user)
+
+        response = self.client.get(self.url)
+        counts = response.context['submission_counts']
+
+        assert counts['total'] == 2
+        assert counts['finished'] == 1
+        assert counts['failed'] == 1
+
+    def test_status_counts_ignore_selected_status(self):
+        user = UserFactory()
+
+        finished = SubmissionFactory(
+            owner=user,
+            status=Submission.FINISHED,
+        )
+        SubmissionFactory(
+            owner=user,
+            status=Submission.FAILED,
+        )
+
+        self.client.force_login(user)
+
+        response = self.client.get(
+            self.url,
+            {'status': Submission.FINISHED},
+        )
+
+        counts = response.context['submission_counts']
+
+        assert counts['total'] == 2
+        assert counts['finished'] == 1
+        assert counts['failed'] == 1
+
+        assert [
+            submission.pk
+            for submission in response.context['submissions']
+        ] == [finished.pk]
+
+    def test_status_counts_respect_competition_and_queue_filters(self):
+        user = UserFactory()
+        competition = CompetitionFactory(created_by=user)
+        phase = PhaseFactory(competition=competition)
+        queue = self.create_queue_owned_by(user)
+
+        SubmissionFactory(
+            owner=user,
+            phase=phase,
+            queue=queue,
+            status=Submission.FINISHED,
+        )
+
+        SubmissionFactory(
+            owner=user,
+            phase=phase,
+            queue=None,
+            status=Submission.FAILED,
+        )
+
+        SubmissionFactory(
+            owner=user,
+            queue=queue,
+            status=Submission.FAILED,
+        )
+
+        self.client.force_login(user)
+
+        response = self.client.get(
+            self.url,
+            {
+                'competition_id': competition.pk,
+                'queue_id': queue.pk,
+            },
+        )
+
+        counts = response.context['submission_counts']
+
+        assert counts['total'] == 1
+        assert counts['finished'] == 1
+        assert counts['failed'] == 0
