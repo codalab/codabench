@@ -403,7 +403,7 @@ TEMP_SUBMISSION_STORAGE = os.environ.get('TEMP_SUBMISSION_STORAGE', '/codalab_tm
 if not os.path.exists(TEMP_SUBMISSION_STORAGE):
     os.makedirs(TEMP_SUBMISSION_STORAGE)
 
-STORAGE_IS_S3 = STORAGE_TYPE == 's3' or STORAGE_TYPE == 'minio'
+STORAGE_IS_S3 = STORAGE_TYPE == 's3' or STORAGE_TYPE == 'garage'
 STORAGE_IS_GCS = STORAGE_TYPE == 'gcs'
 STORAGE_IS_AZURE = STORAGE_TYPE == 'azure'
 
@@ -475,7 +475,7 @@ elif STORAGE_IS_AZURE:
         },
     }
 else:
-    raise NotImplementedError("Must use STORAGE_TYPE of 's3', 'minio', 'gcs', or 'azure'")
+    raise NotImplementedError("Must use STORAGE_TYPE of 's3', 'garage', 'gcs', or 'azure'")
 
 # Backward compatibility (some code might still reference this)
 # DEFAULT_FILE_STORAGE = STORAGES["default"]["BACKEND"] # Not supported in Django 4.x
