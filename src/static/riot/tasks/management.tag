@@ -3,6 +3,11 @@
         <input type="text" placeholder="Search by name..." ref="search" onkeyup="{filter.bind(this, undefined)}">
         <i class="search icon"></i>
     </div>
+    <!-- Set by /tasks/?competition=<id>, e.g. from the competition editor -->
+    <div class="ui large blue label" if="{ competition_filter }">
+        Competition #{ competition_filter }<span if="{ competition_filter_title }">: { competition_filter_title }</span>
+        <i class="delete icon" onclick="{ clear_competition_filter }"></i>
+    </div>
     <div class="ui checkbox" onclick="{ filter.bind(this, undefined) }">
         <label>Show Public Tasks</label>
         <input type="checkbox" ref="public">
@@ -29,7 +34,7 @@
             <th>Name</th>
             <th>Description</th>
             <th>Creator</th>
-            <th width="50px" class="no-sort">In Use</th>
+            <th width="120px" class="no-sort">Competitions</th>
             <th width="50px" class="no-sort">Public</th>
             <th width="100px" class="no-sort">Actions</th>
             <th width="25px" class="no-sort"></th>
@@ -41,7 +46,13 @@
             <td onclick="{show_detail_modal.bind(this, task)}">{ task.description }</td>
             <td><a href="/user/{task.created_by}/" target=_blank>{task.owner_display_name}</a></td>
             <td>
-                <i class="checkmark box icon green" show="{task.is_used_in_competitions}"></i>
+                <a each="{ comp in task.competitions }" class="ui mini label competition-label"
+                   href="{ URLS.COMPETITION_DETAIL(comp.id) }" target="_blank" data-tooltip="{ comp.title }" data-inverted="">
+                    #{ comp.id }
+                </a>
+                <!-- Used, but only by competitions the user cannot see -->
+                <i class="checkmark box icon green" if="{ task.is_used_in_competitions && task.competitions.length === 0 }"
+                   data-tooltip="Used in competitions you do not organize" data-inverted=""></i>
             </td>
             <td class="center aligned">
                 <i class="checkmark box icon green" show="{ task.is_public }"></i>
@@ -94,8 +105,8 @@
     <!--  Task Detail Modal  -->
     <div class="ui modal" ref="detail_modal">
         <div class="header">
-            {selected_task.name}
-            <button class="ui right floated primary button" onclick="{ open_share_modal.bind(this) }">
+            {selected_task.name} <span class="task-id">#{selected_task.id}</span>
+            <button if="{selected_task.created_by === CODALAB.state.user.username}" class="ui right floated primary button" onclick="{ open_share_modal.bind(this) }">
                 Share Task
                 <i class="share square icon right"></i>
             </button>
@@ -108,11 +119,12 @@
             <div if="{selected_task.created_by === CODALAB.state.user.username}">
                 <strong>Shared With:</strong> { selected_task.shared_with.join(', ') }
             </div>
-            <div if="{selected_task.created_by === CODALAB.state.user.username}">
+            <div>
                 <strong>Used in Competitions:</strong>
-                <ul show="{selected_task.competitions.length > 0}">
+                <span if="{_.isEmpty(selected_task.competitions)}">None</span>
+                <ul if="{!_.isEmpty(selected_task.competitions)}">
                     <li each="{comp in selected_task.competitions}">
-                        <a href="{URLS.COMPETITION_DETAIL(comp.id)}" target="_blank">{comp.title}</a>
+                        <a href="{URLS.COMPETITION_DETAIL(comp.id)}" target="_blank">#{comp.id} – {comp.title}</a>
                     </li>
                 </ul>
             </div>
@@ -172,6 +184,9 @@
             </div>
         </div>
         <div class="actions">
+            <button if="{selected_task.can_edit}" class="ui blue labeled icon button" onclick="{edit_selected_task}">
+                <i class="pencil icon"></i>Edit Task
+            </button>
             <button class="ui cancel button">Close</button>
         </div>
     </div>
@@ -383,6 +398,9 @@
 
         self.marked_tasks = []
         self.tasks = []
+        // Competition id from /tasks/?competition=<id>
+        self.competition_filter = null
+        self.competition_filter_title = null
         self.form_datasets = {}
         self.selected_task = {}
         self.page = 1
@@ -397,7 +415,21 @@
 
 
         self.one("mount", function () {
+            // Links to this page: ?competition=<id> lists the tasks of a competition, ?task=<id> opens a task
+            let params = new URLSearchParams(window.location.search)
+            if (/^\d+$/.test(params.get('competition') || '')) {
+                self.competition_filter = params.get('competition')
+            }
             self.update_tasks()
+            if (/^\d+$/.test(params.get('task') || '')) {
+                self.open_task_detail(params.get('task'))
+            }
+
+            // Why: the URL of an open task can be copied to share it, and closing the task must not reopen it on reload
+            $(self.refs.detail_modal).modal({
+                onHidden: () => self.set_url_param('task', null)
+            })
+
             $(".ui.checkbox", self.root).checkbox()
             $('#tasksTable').tablesort()
             $('.ui.search.dataset', self.root).each(function (i, item) {
@@ -586,8 +618,12 @@
                 CODALAB.api.update_task(self.selected_task.id, {id: self.selected_task.id, is_public: !self.selected_task.is_public})
                     .done(data => {
                         toastr.success('Task updated')
-                        self.selected_task = data
-                        self.update()
+                        // Why fetch again: the update response lacks fields of the detail modal, like competitions and can_edit
+                        CODALAB.api.get_task(self.selected_task.id)
+                            .done(task => {
+                                self.selected_task = task
+                                self.update()
+                            })
                     })
                     .fail(resp => {
                         toastr.error(resp.responseJSON['is_public'])
@@ -605,12 +641,37 @@
             if (e.target.type === 'checkbox') {
                 return
             }
-            CODALAB.api.get_task(task.id)
+            self.open_task_detail(task.id)
+        }
+
+        self.open_task_detail = (task_id) => {
+            CODALAB.api.get_task(task_id)
                 .done((data) => {
                     self.selected_task = data
                     self.update()
+                    self.set_url_param('task', task_id)
+                    $(self.refs.detail_modal).modal('show')
                 })
-            $(self.refs.detail_modal).modal('show')
+                .fail(() => {
+                    toastr.error('Could not open this task: it does not exist or you cannot access it')
+                    self.set_url_param('task', null)
+                })
+        }
+
+        self.edit_selected_task = () => {
+            $(self.refs.detail_modal).modal('hide')
+            self.show_edit_modal(self.selected_task)
+        }
+
+        // Change a query parameter without reloading the page or adding a history entry
+        self.set_url_param = (name, value) => {
+            let url = new URL(window.location.href)
+            if (value) {
+                url.searchParams.set(name, value)
+            } else {
+                url.searchParams.delete(name)
+            }
+            window.history.replaceState(null, '', url)
         }
 
         /*---------------------------------------------------------------------
@@ -760,9 +821,17 @@
             if ($(self.refs.collaborations).prop('checked')) {
                 filters.collaborations = true
             }
+            if (self.competition_filter) {
+                filters.competition = self.competition_filter
+            }
             CODALAB.api.get_tasks(filters)
                 .done(function (data) {
                     self.tasks = data.results
+                    // Title of the filtered competition, found in the tasks it uses
+                    if (self.competition_filter && !self.competition_filter_title) {
+                        let comp = _.find(_.flatMap(self.tasks, 'competitions'), {id: Number(self.competition_filter)})
+                        self.competition_filter_title = comp ? comp.title : null
+                    }
                     self.pagination = {
                         "count": data.count,
                         "next": data.next,
@@ -773,6 +842,13 @@
                 .fail(function (response) {
                     toastr.error("Could not load tasks")
                 })
+        }
+
+        self.clear_competition_filter = function () {
+            self.competition_filter = null
+            self.competition_filter_title = null
+            self.set_url_param('competition', null)
+            self.filter()
         }
 
         self.search_tasks = function () {
@@ -835,6 +911,11 @@
         .task-row
             height 42px
             cursor pointer
+        .competition-label
+            margin 1px !important
+        .task-id
+            color rgba(0,0,0,0.4)
+            font-weight normal
         .benchmark-row
             overflow: hidden
             white-space: nowrap
