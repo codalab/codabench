@@ -67,3 +67,4 @@ Manual interventions needed depending on which version you are upgrading from:
 - [Users queue limit](Users-queue-limit.md) (version < 1.31.0)
 - [Default tags](Default-tags.md) (version < 1.37.0)
 - [Lowercase emails](Lowercase-emails.md) and [upgrade compute workers](#upgrade-compute-workers) (version < 1.38.0)
+- [Updated default tags](Updated-default-tags.md) (version < 1.39.0)
