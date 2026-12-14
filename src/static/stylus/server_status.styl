@@ -54,7 +54,7 @@ body.server-status-chart-open
 
     .server-status-metrics
         display grid
-        grid-template-columns repeat(4, minmax(0, 1fr))
+        grid-template-columns repeat(6, minmax(0, 1fr))
         gap 8px
         margin-bottom 12px
 
@@ -89,6 +89,10 @@ body.server-status-chart-open
         .metric-value
             color #b45309
 
+    .metric-preparing
+        .metric-value
+            color #d97706
+
     .metric-running
         .metric-value
             color #2563eb
@@ -110,6 +114,8 @@ body.server-status-chart-open
             color #64748b
 
     .metric-stuck
+        grid-column span 2
+
         .metric-value
             color #64748b
 
