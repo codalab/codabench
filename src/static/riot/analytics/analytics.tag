@@ -240,11 +240,13 @@
         <button type="button" class="ui button" onclick={nextOrphanHistoryPage} disabled={!orphan_history_next || orphan_history_loading || orphan_scan_importing}>Next</button>
         <button type="button" class="ui button" onclick={closeOrphanScanHistory} disabled={orphan_scan_importing}>Close</button>
     </div>
-            <div if={orphan_scan_running} class="ui info message">
+            <div if={orphan_scan_running} class="ui info message orphan-progress-message">
                 <i class="spinner loading icon"></i>
-                {orphan_scan_status === "CANCELLING" ? "Cancellation in progress..." : "Scan in progress..."}
-                ({orphan_scan_prefix || "All file types"})
-                <span if={orphan_scan_status}>({orphan_scan_status})</span>
+                <span>
+                    {orphan_scan_status === "CANCELLING" ? "Cancellation in progress..." : "Scan in progress..."}
+                    ({orphan_scan_prefix || "All file types"})
+                    <span if={orphan_scan_status}>({orphan_scan_status})</span>
+                </span>
                 <button type="button" class="ui small red button {loading: orphan_cancel_pending}"
                     onclick={cancelOrphanJob} disabled={!canCancelOrphanJob()}>
                     <i class="stop icon"></i> Stop scan
@@ -256,11 +258,13 @@
             <div if={orphan_scan_error} class="ui negative message">
                 {orphan_scan_error}
             </div>
-            <div if={orphan_cleanup_running} class="ui info message">
+            <div if={orphan_cleanup_running} class="ui info message orphan-progress-message">
                 <i class="spinner loading icon"></i>
-                {orphan_cleanup_status === "CANCELLING" ? "Cancellation in progress..." : "Cleanup in progress..."}
-                ({orphan_active_cleanup_prefix || "All file types"})
-                <span if={orphan_cleanup_status}>({orphan_cleanup_status})</span>
+                <span>
+                    {orphan_cleanup_status === "CANCELLING" ? "Cancellation in progress..." : "Cleanup in progress..."}
+                    ({orphan_active_cleanup_prefix || "All file types"})
+                    <span if={orphan_cleanup_status}>({orphan_cleanup_status})</span>
+                </span>
                 <button type="button" class="ui small red button {loading: orphan_cancel_pending}"
                     onclick={cancelOrphanJob} disabled={!canCancelOrphanJob()}>
                     <i class="stop icon"></i> Stop cleanup
@@ -1730,5 +1734,32 @@
         .orphan-metric-legend { display: flex; flex-wrap: wrap; gap: 16px; margin: 12px 0; }
         .orphan-metric-legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
         .orphan-metric-table { overflow-x: auto; }
+        .ui.message.orphan-progress-message {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+        .orphan-progress-message > i.spinner.icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            width: 1.2em;
+            height: 1.2em;
+            line-height: 1;
+            margin: 0;
+            transform-origin: center center;
+        }
+        .orphan-progress-message > .ui.button {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin: 0;
+        }
+        .orphan-progress-message > .ui.button > i.icon {
+            margin: 0;
+            line-height: 1;
+        }
     </style>
 </analytics>
