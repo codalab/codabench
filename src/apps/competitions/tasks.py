@@ -1188,24 +1188,14 @@ def update_phase_statuses():
 @app.task(queue="site-worker")
 def submission_status_cleanup():
     submissions = Submission.objects.filter(
-        status=Submission.RUNNING,
-        has_children=False,
-        is_soft_deleted=False,
-        started_when__isnull=False,
+        status=Submission.RUNNING, has_children=False
     ).select_related("phase", "parent")
 
-    current_time = now()
-
     for sub in submissions:
-        deadline = sub.started_when + timedelta(
-            days=1,
-            seconds=sub.phase.execution_time_limit,
-        )
-
-        if current_time > deadline:
-            logger.warning(
-                "Submission %s exceeded its execution deadline.",
-                sub.pk,
-            )
-
-            sub.cancel(status=Submission.FAILED)
+        if sub.started_when < now() - timedelta(
+            milliseconds=(3600000 * 24) + sub.phase.execution_time_limit
+        ):
+            if sub.parent is not None:
+                sub.parent.cancel(status=Submission.FAILED)
+            else:
+                sub.cancel(status=Submission.FAILED)
