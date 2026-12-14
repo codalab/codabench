@@ -158,9 +158,15 @@
                     <sup if="{ status_mismatch(submission) }" data-tooltip="{ mismatch_message(submission) }" data-inverted="">
                         <i class="orange exclamation triangle icon"></i>
                     </sup>
-                    <sup data-tooltip="{submission.status_details}">
-                        <i if="{submission.status === 'Failed' && !is_hitl_failure(submission)}" class="failed question circle icon"></i>
-                        <i if="{submission.status === 'Failed' && is_hitl_failure(submission)}" class="orange lock icon"></i>
+                    <sup if="{ submission.status === 'Failed' }"
+                        class="submission-status-tooltip"
+                        data-tooltip="{ get_status_details(submission) }"
+                        data-position="top center"
+                        data-inverted="">
+                        <i if="{ !is_hitl_failure(submission) }"
+                        class="failed question circle icon"></i>
+                        <i if="{ is_hitl_failure(submission) }"
+                        class="orange lock icon"></i>
                     </sup>
                     <sup if="{ pending_info(submission) }" data-tooltip="{ pending_info(submission).message }" data-inverted="">
                         <i class="question circle icon" style="color: { pending_info(submission).color };"></i>
@@ -318,8 +324,23 @@
                                 <td>{ pretty_date(child.created_when) }</td>
                                 <td class="right aligned collapsing">
                                     { child.status }
-                                    <sup if="{ pending_info(child) }" data-tooltip="{ pending_info(child).message }" data-inverted="">
-                                        <i class="question circle icon" style="color: { pending_info(child).color };"></i>
+
+                                    <sup if="{ child.status === 'Failed' }"
+                                        class="submission-status-tooltip"
+                                        data-tooltip="{ get_status_details(child) }"
+                                        data-position="top center"
+                                        data-inverted="">
+                                        <i if="{ !is_hitl_failure(child) }"
+                                        class="failed question circle icon"></i>
+                                        <i if="{ is_hitl_failure(child) }"
+                                        class="orange lock icon"></i>
+                                    </sup>
+
+                                    <sup if="{ pending_info(child) }"
+                                        data-tooltip="{ pending_info(child).message }"
+                                        data-inverted="">
+                                        <i class="question circle icon"
+                                        style="color: { pending_info(child).color };"></i>
                                     </sup>
                                     <sup if="{ is_outdated_task(child) }"
                                         data-tooltip="Ran on a task that is no longer in this phase. Make a new submission to be scored on the current task."
@@ -558,7 +579,9 @@
         // ---- Refresh machinery ----------------------------------------------
         self.needs_polling = function () {
             return _.some(self.submissions, s =>
-                !_.includes(self.TERMINAL, s.status) && !self.is_waiting_manual(s))
+                !s.is_soft_deleted
+                && !_.includes(self.TERMINAL, s.status)
+                && !self.is_waiting_manual(s))
         }
 
         self.refresh_soon = function (ticks) {
@@ -764,8 +787,50 @@
             self.update()
         }
 
+        self.get_failure_messages = function (submission) {
+            if (!submission) return []
+
+            let messages = []
+
+            if (submission.status_details) {
+                messages.push(submission.status_details.trim())
+            }
+
+            if (submission.has_children) {
+                let failed_children = _.filter(self.submissions, child =>
+                    child.parent === submission.id
+                    && !child.is_soft_deleted
+                    && child.status === 'Failed'
+                )
+
+                _.forEach(failed_children, child => {
+                    if (child.status_details) {
+                        messages.push(child.status_details.trim())
+                    }
+                })
+            }
+
+            return _.uniq(_.filter(messages, message => !!message))
+        }
+
+        self.get_status_details = function (submission) {
+            let messages = self.get_failure_messages(submission)
+
+            if (messages.length) {
+                return messages.join('\n\n')
+            }
+
+            if (submission.has_children) {
+                return 'One or more child submissions failed. Expand the submission to inspect the child submissions and their logs.'
+            }
+
+            return 'Submission failed. Check the submission logs for more details.'
+        }
+
         self.is_hitl_failure = function (submission) {
-            return !!(submission.status_details && submission.status_details.indexOf('Human in the Loop') !== -1)
+            return _.some(self.get_failure_messages(submission), message =>
+                /human[\s_-]+in[\s_-]+the[\s_-]+loop|\bHITL\b/i.test(message)
+            )
         }
 
         self.migrate_menu_open = null
@@ -777,10 +842,11 @@
         }
 
         self.can_migrate = function (submission) {
-            return self.is_organizer()
+            return !!submission
+                && self.is_organizer()
                 && !submission.parent
                 && !submission.is_soft_deleted
-                && submission.status === 'Finished'
+                && submission.can_migrate === true
                 && self.get_future_phases(submission).length > 0
         }
 
@@ -869,7 +935,7 @@
             // Any other phase of the competition that has not ended can receive the submission
             return _.filter(opts.competition.phases, p => {
                 if (p.id === phase.id) return false
-                if (p.end && new Date(p.end) < now) return false
+                if (p.end && new Date(p.end) <= now) return false
                 return true
             })
         }
@@ -1647,6 +1713,23 @@
 
         .failed.question.circle.icon
             color #2c3f4c
+
+        .submission-status-tooltip
+            display inline-block
+            cursor help
+
+            &[data-tooltip]:after
+                white-space pre-wrap
+                overflow-wrap anywhere
+                width max-content
+                max-width 420px
+                text-align left
+                line-height 1.5
+                font-size 12px
+                z-index 1000
+
+            &[data-tooltip]:before
+                z-index 1001
 
         .checkbox-label
             margin-left 5px
