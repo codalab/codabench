@@ -4,9 +4,9 @@
 {% block title %}Hall of Papers - Codabench{% endblock %}
 
 {% block content %}
-    <div class="hb-section">
-        <div class="hb-header">
-            <h1 class="hb-title">Hall of Papers</h1>
+    <div class="page-section">
+        <div class="page-section-header">
+            <h1 class="page-section-title">Hall of Papers</h1>
         </div>
         <p class="citation-intro">
             These papers cite our work:
@@ -18,27 +18,27 @@
             <form class="public-competitions-filters" id="papers-filters-form" method="get" autocomplete="off">
                 <div class="public-competitions-toolbar">
                     <div class="public-competitions-search">
-                        <i class="bi bi-search"></i>
+                        <i class="bi bi-search" aria-hidden="true"></i>
                         <input type="search" name="search" value="{{ filters.search }}" placeholder="Search by title, author, or venue" aria-label="Search by title, author, or venue">
                     </div>
 
                     <button type="button" class="cb-button cb-button-secondary public-competitions-tool-button" id="papers-filters-button" aria-expanded="false" aria-controls="papers-filters-panel">
-                        <i class="bi bi-funnel"></i>Filters
+                        <i class="bi bi-funnel" aria-hidden="true"></i>Filters
                         {% if active_filter_count %}<span class="public-competitions-badge">{{ active_filter_count }}</span>{% endif %}
-                        <i class="bi bi-chevron-down public-competitions-chevron"></i>
+                        <i class="bi bi-chevron-down public-competitions-chevron" aria-hidden="true"></i>
                     </button>
 
                     <div class="public-competitions-sort">
                         <button type="button" class="cb-button cb-button-secondary public-competitions-tool-button" id="papers-sort-button" aria-haspopup="true" aria-expanded="false" aria-controls="papers-sort-menu">
-                            <i class="bi bi-sort-down"></i>
+                            <i class="bi bi-sort-down" aria-hidden="true"></i>
                             <span class="public-competitions-tool-label">Sort:</span>
                             <span class="public-competitions-tool-value">{{ selected_sort_label }}</span>
-                            <i class="bi bi-chevron-down public-competitions-chevron"></i>
+                            <i class="bi bi-chevron-down public-competitions-chevron" aria-hidden="true"></i>
                         </button>
                         <div class="public-competitions-sort-menu" id="papers-sort-menu" hidden>
                             {% for option in sort_options %}
                                 <a class="public-competitions-sort-option{% if option.is_selected %} public-competitions-sort-option-selected{% endif %}" href="?{{ option.query }}"{% if option.is_selected %} aria-current="true"{% endif %}>
-                                    {{ option.label }}<i class="bi bi-check-lg public-competitions-check"></i>
+                                    {{ option.label }}<i class="bi bi-check-lg public-competitions-check" aria-hidden="true"></i>
                                 </a>
                             {% endfor %}
                         </div>
@@ -76,7 +76,7 @@
                         <span class="public-competitions-pill">
                             {% if pill.prefix %}<span class="public-competitions-pill-prefix">{{ pill.prefix }}</span>{% endif %}
                             {{ pill.label }}
-                            <a href="?{{ pill.query }}" aria-label="Remove {% if pill.prefix %}{{ pill.prefix }} {% endif %}{{ pill.label }}"><i class="bi bi-x-lg"></i></a>
+                            <a href="?{{ pill.query }}" aria-label="Remove {% if pill.prefix %}{{ pill.prefix }} {% endif %}{{ pill.label }}"><i class="bi bi-x-lg" aria-hidden="true"></i></a>
                         </span>
                     {% endfor %}
                     <a class="public-competitions-clear" href="{{ clear_filters_url }}">Clear all</a>
@@ -88,7 +88,7 @@
             <p class="papers-results-count">
                 <strong>{{ total_papers }}</strong> paper{{ total_papers|pluralize }}{% if filter_pills %} matching your search{% endif %}
             </p>
-            <div class="hb-grid">
+            <div class="card-grid">
                 {% for paper in papers %}
                     {% include "components/paper.html" with paper=paper %}
                 {% endfor %}

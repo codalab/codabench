@@ -42,12 +42,9 @@
     align-items center
     gap 12px
 
-// Why bc-logo too: it must come after the home page logo size to replace it
-.bc-logo.org-table-logo
-    width 36px
-    height 36px
-    border-radius 8px
-    font-size 15px
+// The organization logo, or the first letter of its name when there is no logo
+.org-table-logo
+    logo-tile(36px, 15px, 8px)
 
 .org-table-link
     color $cb-navy-900
@@ -72,8 +69,14 @@
 .org-table-date
     white-space nowrap
 
+// The member's role, for example OWNER
+.org-table-role
+    uppercase-pill()
+    background-color $cb-blue-50
+    color $cb-blue-500
+
 // Amber pill. Why: a pending invite needs an answer from the user
-.bc-type.org-table-invited
+.org-table-role.org-table-invited
     background-color $cb-warning-bg
     color $cb-warning
 
