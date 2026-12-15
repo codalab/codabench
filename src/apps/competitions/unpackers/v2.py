@@ -27,6 +27,8 @@ class V2Unpacker(BaseUnpacker):
             "reward": self.competition_yaml.get("reward", None),
             "contact_email": self.competition_yaml.get("contact_email", None),
             "forum_enabled": self.competition_yaml.get("forum_enabled", True),
+            "enable_human_in_the_loop": self.competition_yaml.get("enable_human_in_the_loop", False),
+            "report": self.competition_yaml.get("report", None),
             "pages": [],
             "phases": [],
             "leaderboards": [],
@@ -54,9 +56,6 @@ class V2Unpacker(BaseUnpacker):
                     page_content = f.read()
             except FileNotFoundError:
                 raise CompetitionUnpackingException(f"Unable to find page: {page['file']}")
-
-            if not page_content:
-                raise CompetitionUnpackingException(f"Page '{page['file']}' is empty, it must contain content.")
 
             self.competition['pages'].append({
                 "title": page.get("title"),
@@ -235,6 +234,10 @@ class V2Unpacker(BaseUnpacker):
                 }
             except KeyError:
                 new_phase['starting_kit'] = None
+
+            # Index of the leaderboard used by this phase (the first leaderboard if not set)
+            if 'leaderboard' in phase_data:
+                new_phase['leaderboard'] = phase_data['leaderboard']
 
             self.competition['phases'].append(new_phase)
         self._validate_phase_ordering()

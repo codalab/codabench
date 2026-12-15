@@ -105,6 +105,7 @@ pages:
 - **hide_score_output:** True/False. If True, participants won't be able to download the "Output from scoring step" containing the `scores.txt` file.
 - **starting_kit:** path to the starting kit, a folder that participants will be able to download. Put there any useful files to help participants (example submissions, notebooks, documentation).
 - **public_data:** path to public data, that participants will be able to download.
+- **leaderboard:** index of the leaderboard used by this phase (see leaderboards). Defaults to the first leaderboard.
 - **accepts_only_result_submissions**(default=False): When set to True, the phase is expected to accept only result submissions.
 
 ```yaml
@@ -263,6 +264,8 @@ fact_sheet: {
 - **columns:** An array of columns (see column layout below)
 
 ### Optional
+- **index:** Number identifying the leaderboard, used by the `leaderboard` field of phases. Defaults to the position of the leaderboard in the list.
+- **primary_index:** Position of the primary column, used to rank submissions. Defaults to 0.
 - **submission_rule:** "Add", "Add_And_Delete", "Add_And_Delete_Multiple", "Force_Last", "Force_Latest_Multiple" or "Force_Best". It sets the behavior of the leaderboard regarding new submissions. See [Leaderboard Functionality](Leaderboard-Functionality.md) for more details.
 - **hidden:** True/False. If True, the contents of this leaderboard will be hidden to all users who are not competition administrators or collaborators.
 

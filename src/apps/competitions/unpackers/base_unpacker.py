@@ -27,6 +27,10 @@ class BaseUnpacker:
         self.created_tasks = []
         self.created_solutions = []
         self.created_datasets = []
+        # (file_path, file_type) -> (key, file_path), so a file used several times creates only one dataset
+        self.data_keys = {}
+        # Leaderboard index in the yaml -> saved leaderboard
+        self.leaderboards_by_index = {}
 
         # We'll make a fake request to pass to DRF serializers for request.user context
         self.fake_request = RequestFactory()
@@ -36,6 +40,8 @@ class BaseUnpacker:
         """Takes in a potential UUID or file path
 
         :returns (file path/uuid key, file path of temp zip)"""
+        if (file_path, file_type) in self.data_keys:
+            return self.data_keys[(file_path, file_type)]
         if os.path.exists(file_path):
             new_dataset = Data(
                 created_by_id=creator,
@@ -43,10 +49,11 @@ class BaseUnpacker:
                 name=f"{file_type} @ {timezone.now():'%m-%d-%Y %H:%M'}",
                 was_created_by_competition=True,
             )
-            file_path = zip_if_directory(file_path)
-            new_dataset.data_file.save(os.path.basename(file_path), File(open(file_path, 'rb')))
+            zip_path = zip_if_directory(file_path)
+            new_dataset.data_file.save(os.path.basename(zip_path), File(open(zip_path, 'rb')))
             self.created_datasets.append(new_dataset)
-            return new_dataset.key, file_path
+            self.data_keys[(file_path, file_type)] = (new_dataset.key, zip_path)
+            return new_dataset.key, zip_path
         else:
             try:
                 # checking if file name could be a uuid
@@ -317,11 +324,20 @@ class BaseUnpacker:
             serializer = LeaderboardSerializer(data=leaderboard, context={'request': self.fake_request})
             serializer.is_valid(raise_exception=True)
             self.competition['leaderboards'][index] = serializer.save()
+            self.leaderboards_by_index[leaderboard.get('index', index)] = self.competition['leaderboards'][index]
 
     def _save_competition(self):
         for phase in self.competition['phases']:
             phase['tasks'] = [self.competition['tasks'][index].key for index in phase['tasks']]
-            phase['leaderboard'] = self.competition['leaderboards'][0].id
+            leaderboard_index = phase.get('leaderboard')
+            if leaderboard_index is None:
+                phase['leaderboard'] = self.competition['leaderboards'][0].id
+            elif leaderboard_index in self.leaderboards_by_index:
+                phase['leaderboard'] = self.leaderboards_by_index[leaderboard_index].id
+            else:
+                raise CompetitionUnpackingException(
+                    f'Phase "{phase.get("name")}" uses leaderboard {leaderboard_index}, which does not exist'
+                )
             phase_public_data_file_data = phase['public_data']
             phase_starting_kit_file_data = phase['starting_kit']
             if phase_public_data_file_data is not None:
@@ -336,6 +352,12 @@ class BaseUnpacker:
         # Process Tags
         yaml_tags = self.competition.get('tags')
         tag_pks = []
+        if isinstance(yaml_tags, list) and all(isinstance(tag, dict) for tag in yaml_tags):
+            # Format of competition dumps made before tags were dumped as {category: [tag names]}
+            grouped_tags = {}
+            for tag in yaml_tags:
+                grouped_tags.setdefault(tag.get('category'), []).append(tag.get('name'))
+            yaml_tags = grouped_tags
         if yaml_tags:
             if not isinstance(yaml_tags, dict):
                 raise CompetitionUnpackingException(
