@@ -33,8 +33,8 @@ For all v2 style competition bundles, be sure to add `version: 2` to the top of 
 - **forum_enabled:** a boolean (default: `True`) if set to `False`, organizers and participants cannot see or interact with competition forum.
 - <a id="tags"></a>**tags:** Taxonomy tags associated with the competition grouped by category (dictionary mapping category names to lists of tag names). Category names and tag names must match existing entries in the platform taxonomy.
     - Default categories and tags:
-        - **Machine Learning Domain:** *Algorithms*, *Audio*, *AutoML*, *Computer Vision*, *Generative AI*, *Graphs*, *LLM*, *Multimodal*, *NLP*, *Other*, *Reinforcement Learning*, *Tabular*, *Time Series*
-        - **Fields of Application:** *Agriculture*, *Astronomy*, *Biology*, *Climate*, *Cybersecurity*, *Earth Observation*, *Education*, *Energy*, *Finance*, *E-commerce*, *Healthcare*, *Legal*, *Other*, *Robotics*, *Social Media*, *Sports*, *Transportation*
+        - **Machine Learning Domain:** *Agentic*, *Algorithms*, *Audio*, *AutoML*, *Computer Vision*, *Generative AI*, *Graphs*, *LLM*, *Multimodal*, *NLP*, *Other*, *Reinforcement Learning*, *Signal Processing*, *Tabular*, *Time Series*
+        - **Fields of Application:** *Agriculture*, *AI Research*, *Art*, *Biology*, *Chemistry*, *Climate*, *E-commerce*, *Earth Observation*, *Education*, *Energy*, *Finance*, *Healthcare*, *Legal*, *Linguistics*, *Mathematics*, *Media*, *Other*, *Physics*, *Robotics*, *Security*, *Social Sciences*, *Sports*, *Transportation*
         - **Conference:** *ACL*, *CVPR*, *ECCV*, *ECML PKDD*, *ICCV*, *ICLR*, *ICML*, *MICCAI*, *NAACL*, *NeurIPS*, *SemEval*, *WSDM*
 
 ```yaml

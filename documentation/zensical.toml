@@ -83,7 +83,8 @@ nav = [
             {"RabbitMQ feature flags (version < 1.28.0, recommended)" = "Developers_and_Administrators/Upgrading_Codabench/RabbitMQ-feature-flags.md"},
             {"Users queue limit (version < 1.31.0)" = "Developers_and_Administrators/Upgrading_Codabench/Users-queue-limit.md"},
             {"Default tags (version < 1.37.0)" = "Developers_and_Administrators/Upgrading_Codabench/Default-tags.md"},
-            {"Lowercase emails and compute workers (version < 1.38.0)" = "Developers_and_Administrators/Upgrading_Codabench/Lowercase-emails.md"}
+            {"Lowercase emails and compute workers (version < 1.38.0)" = "Developers_and_Administrators/Upgrading_Codabench/Lowercase-emails.md"},
+            {"Updated default tags (version < 1.39.0)" = "Developers_and_Administrators/Upgrading_Codabench/Updated-default-tags.md"}
         ]}
         ]},
         {"Newsletters Archive" = [

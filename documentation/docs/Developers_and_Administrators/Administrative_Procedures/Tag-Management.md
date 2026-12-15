@@ -23,14 +23,14 @@ docker compose exec django ./manage.py init_tags
     For the complete list of default categories and tags populated by this command, see the [YAML Structure documentation](../../Organizers/Benchmark_Creation/Yaml-Structure.md#tags).
 
 ### Resetting Tags
-To delete all existing tags and categories and recreate the default taxonomy:
+To delete all existing tags and categories (which also **removes all assigned tags from existing competitions**) and recreate the default taxonomy:
 
 ```bash
 docker compose exec django ./manage.py init_tags --reset
 ```
 
 !!! warning
-    Running `--reset` deletes all existing tags and categories, which also removes all assigned tags from existing competitions.
+    Only use `--reset` on a fresh instance or when you intentionally plan to re-tag competitions afterward. To simply add newly released default tags without losing existing assignments, run `./manage.py init_tags` **without** `--reset`.
 
 ## Auto-Tagging Pre-existing Competitions
 
@@ -59,5 +59,26 @@ It runs as a 3-step pipeline using JSON files, so inference can be executed on a
 
 !!! note
     Make sure your taxonomy tags are initialized in the database (via `./manage.py init_tags` or Django Admin) before importing, as `import_tags.py` strictly validates all tags against existing database entries.
+
+### Migrating or Removing Existing Tags
+
+The same repository also includes `migrate_tags.py` to help replace one existing tag with another across all matching competitions, and/or delete obsolete tags from the database without running `--reset`:
+
+```bash
+# Preview replacing Astronomy with Physics and deleting Astronomy
+docker compose exec django python migrate_tags.py \
+    "Fields of Application:Astronomy" "Fields of Application:Physics" \
+    --remove "Fields of Application:Astronomy" --dry-run
+
+# Apply the migration
+docker compose exec django python migrate_tags.py \
+    "Fields of Application:Astronomy" "Fields of Application:Physics" \
+    --remove "Fields of Application:Astronomy"
+
+# Or only delete one or more tags from the database
+docker compose exec django python migrate_tags.py --remove "Fields of Application:Astronomy"
+```
+
+Use the `"Category:Tag"` format whenever a tag name exists in multiple categories (e.g., `"Other"`), and make sure the target tag already exists in the database before migrating (run `./manage.py init_tags` first if upgrading to new default tags).
 
 For installation instructions, custom taxonomy configuration, and script options, see the [codabench-competition-tagger repository](https://github.com/Mindr0ide/codabench-competition-tagger).

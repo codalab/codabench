@@ -12,6 +12,8 @@ DEFAULT_TAXONOMY = {
         "Multimodal",
         "AutoML",
         "Algorithms",
+        "Signal Processing",
+        "Agentic",
         "Other"
     ],
     "Fields of Application": [
@@ -30,9 +32,14 @@ DEFAULT_TAXONOMY = {
         "Education",
         "Media",
         "Linguistics",
-        "Astronomy",
         "Legal",
-        "Other",
+        "Physics",
+        "Chemistry",
+        "Mathematics",
+        "Social Sciences",
+        "Art",
+        "AI Research",
+        "Other"
     ],
     "Conference": [
         "NeurIPS",
