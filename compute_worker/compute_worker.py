@@ -318,7 +318,7 @@ def rewrite_bundle_url_if_needed(url):
 
     Controlled by env: WORKER_BUNDLE_URL_REWRITE=FROM|TO
 
-    Example: http://localhost:9000|http://minio:9000
+    Example: http://localhost:3900|http://garage:3900
     """
     rule = Settings.WORKER_BUNDLE_URL_REWRITE
     if not rule or "|" not in rule:

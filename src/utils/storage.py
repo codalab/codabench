@@ -61,7 +61,7 @@ elif settings.STORAGE_IS_AZURE:
         raise RuntimeError("Azure backend requested but 'azure-storage-blob' is not installed")
 
 else:
-    raise NotImplementedError("Must use STORAGE_TYPE of 's3', 'minio', 'gcs', or 'azure'")
+    raise NotImplementedError("Must use STORAGE_TYPE of 's3', 'garage', 'gcs', or 'azure'")
 
 
 # Instantiate the storages

@@ -40,7 +40,7 @@ services:
     depends_on:
       - db
       - rabbit
-      - minio
+      - garage
     stdin_open: true
     tty: true
     ulimits:
@@ -54,45 +54,52 @@ services:
 
 
   #----------------------------------------------------------------------------------------------------
-  # Minio local storage helper
+  # Garage local storage helper
   #----------------------------------------------------------------------------------------------------
-  minio:
-    image: codalab/minio:RELEASE.2025-04-22T22-12-26Z
-    command: server /export
-    volumes:
-      - ./var/minio:/export
+  garage:
+    container_name: garage
+    env_file: .env
+    hostname: garage_container
     restart: unless-stopped
     ports:
-      - $MINIO_PORT:9000
-    env_file: .env
+        - 3900:3900
+        - 3901:3901
+        - 3902:3902
+        - 3903:3903
+    volumes:
+        - ./garage.toml:/etc/garage.toml
+        - ./var/garage/data:/var/garage/data
+        - ./var/garage/metadata/:/var/garage/metadata
+    environment:
+        - GARAGE_DEFAULT_BUCKET=${AWS_STORAGE_PRIVATE_BUCKET_NAME}
+    image: dxflrs/garage:v2.6.0
+    command: "/garage server --single-node --default-bucket"
     healthcheck:
-      test: ["CMD", "curl", "-I", "http://minio:9000/minio/health/live"]
+      test: ["CMD", "/garage", "status"]
       interval: 5s
+      timeout: 10s
       retries: 5
+      start_period: 10s
   createbuckets:
-    image: codalab/mc:RELEASE.2025-07-21T05-28-08Z
+    container_name: createbuckets
+    image: amazon/aws-cli
     depends_on:
-      minio:
+      garage:
         condition: service_healthy
     env_file: .env
-    # volumes:
-    #   This volume is shared with `minio`, so `z` to share it
-    #   - ./var/minio:/export
-    entrypoint: >
-      /bin/sh -c "
-      set -x;
-      if [ -n \"$MINIO_ACCESS_KEY\" ] && [ -n \"$MINIO_SECRET_KEY\" ] && [ -n \"$MINIO_PORT\" ]; then
-        until /usr/bin/mc alias set minio_docker http://minio:$MINIO_PORT $MINIO_ACCESS_KEY $MINIO_SECRET_KEY && break; do
-          echo '...waiting...' && sleep 5;
-        done;
-        /usr/bin/mc mb minio_docker/$AWS_STORAGE_BUCKET_NAME || echo 'Bucket $AWS_STORAGE_BUCKET_NAME already exists.';
-        /usr/bin/mc mb minio_docker/$AWS_STORAGE_PRIVATE_BUCKET_NAME || echo 'Bucket $AWS_STORAGE_PRIVATE_BUCKET_NAME already exists.';
-        /usr/bin/mc anonymous set download minio_docker/$AWS_STORAGE_BUCKET_NAME;
-      else
-        echo 'MINIO_ACCESS_KEY, MINIO_SECRET_KEY, or MINIO_PORT are not defined. Skipping buckets creation.';
-      fi;
-      exit 0;
-      "
+    command: "s3api create-bucket --bucket ${AWS_STORAGE_BUCKET_NAME} --endpoint-url http://garage:3900 --region garage"
+  set_cors:
+    env_file: .env
+    container_name: set_cors
+    depends_on:
+      garage:
+        condition: service_healthy
+    image: amazon/aws-cli
+    command: "s3api put-bucket-cors --bucket ${AWS_STORAGE_PRIVATE_BUCKET_NAME} --endpoint-url
+        http://garage:3900 --region garage --cors-configuration '{
+          \"CORSRules\": [{ \"AllowedOrigins\": [\"*\"],
+        \"AllowedMethods\":[\"GET\",\"PUT\", \"HEAD\"], \"AllowedHeaders\":[\"*\"],
+        \"ExposeHeaders\":[\"ETag\"], \"MaxAgeSeconds\":3600 }] }'"
 
   #----------------------------------------------------------------------------------------------------
   #   Local development helper, rebuilds RiotJS/Stylus on change

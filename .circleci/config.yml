@@ -15,12 +15,6 @@ jobs:
             cp develop.yml compose.override.yml
 
       - run:
-          name: "Setup: Create directories for MinIO (cannot be made by docker for some reason)"
-          command: |
-            mkdir -p var/minio/public
-            mkdir -p var/minio/private
-
-      - run:
           name: "Docker: Build containers and collect static files"
           command: |
             docker compose up -d
@@ -41,12 +35,6 @@ jobs:
             cp .env_circleci .env
             cp my-postgres_sample.conf my-postgres.conf
             cp develop.yml compose.override.yml
-
-      - run:
-          name: "Setup: Create directories for MinIO (cannot be made by docker for some reason)"
-          command: |
-            mkdir -p var/minio/public
-            mkdir -p var/minio/private
 
       - run:
           name: "Docker: Build containers and collect static files"
@@ -81,12 +69,6 @@ jobs:
             cp .env_circleci .env
             cp my-postgres_sample.conf my-postgres.conf
             cp develop.yml compose.override.yml
-
-      - run:
-          name: "Setup: Create directories for MinIO (cannot be made by docker for some reason)"
-          command: |
-            mkdir -p var/minio/public
-            mkdir -p var/minio/private
 
       - run:
           name: "Setup: Prepare the playwright environment"
