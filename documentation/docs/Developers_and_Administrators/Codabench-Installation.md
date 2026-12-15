@@ -22,6 +22,7 @@ On a fresh installation, you will need to use the following command to get your 
 cd codabench
 cp .env_sample .env
 cp my-postgres_sample.conf my-postgres.conf
+cp develop.yml compose.override.yml
 ```
 
 Then edit the necessary settings inside. The most important are the database, storage, and Caddy/SSL settings in the `.env`. For a quick **local** setup, you should not need to edit these files. For a [public server deployment](How-to-deploy-Codabench-on-your-server.md), you will have to modify some settings.
@@ -114,19 +115,12 @@ minio_1           |    http://172.27.0.5:9000  http://127.0.0.1:9000
 If static files are not loaded correctly, adding `DEBUG=True` to the `.env` file can help.
 
 
-### For Apple CPU (M1, M2 chips)
+### For ARM CPUs
 
-Add a `compose.override.yml` file with the following content:
+Make sure to change the platform in your .env
 
-```yaml title="compose.override.yml"
-services:
-  django:
-    platform: linux/arm64
-  site_worker:
-    platform: linux/arm64
-    command: ["celery -A celery_config worker -B -Q site-worker -l info -n site-worker@%n --concurrency=2"]
-  compute_worker:
-    platform: linux/arm64
+```ini
+PLATFORM="linux/arm64" # instead of linux/amd64
 ```
 
 

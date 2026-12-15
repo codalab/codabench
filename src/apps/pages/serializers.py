@@ -76,7 +76,10 @@ class HomePageBenchmarkSerializer(serializers.ModelSerializer):
         Why sorted in Python: it uses the tags already loaded with prefetch_related, with no extra query.
         """
         tags = sorted(obj.tags.all(), key=lambda tag: (tag.category_id, tag.name.lower()))
-        return [{'id': tag.id, 'name': tag.name, 'category': tag.category.name} for tag in tags]
+        return [
+            {'id': tag.id, 'name': tag.name, 'category': tag.category.name, 'color': tag.category.color}
+            for tag in tags
+        ]
 
     def get_logo_url(self, obj):
         # Prefer the small logo icon, fall back to the full logo

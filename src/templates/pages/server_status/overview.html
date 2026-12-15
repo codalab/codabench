@@ -1,0 +1,179 @@
+<div id="server-status-counters">
+    {% include "pages/server_status/counters.html" %}
+</div>
+
+<div class="ui segment server-status-activity"
+    id="server-status-activity-panel">
+
+    <div class="server-status-section-header">
+        <div>
+            <h3 class="ui header">Submission activity</h3>
+
+            <span id="server-status-activity-description"
+                  class="server-status-muted">
+                Last 24 hourly buckets (UTC), including the current hour
+            </span>
+        </div>
+
+        <div class="server-status-chart-actions">
+            <button type="button"
+                    id="server-status-chart-expand"
+                    class="ui small basic icon button"
+                    title="Expand activity chart"
+                    aria-label="Expand activity chart"
+                    aria-pressed="false">
+                <i class="expand icon"></i>
+            </button>
+            <button type="button"
+                    id="server-status-chart-toggle"
+                    class="ui small basic icon button"
+                    aria-label="Toggle submission activity chart"
+                    aria-expanded="true"
+                    aria-controls="server-status-chart-content">
+                <i class="chevron up icon"></i>
+            </button>
+        </div>
+    </div>
+
+    <div id="server-status-chart-content">
+
+        <div class="ui small form server-status-activity-controls">
+
+            <div class="server-status-activity-toolbar">
+
+                <div class="field server-status-activity-range-field">
+                    <label for="server-status-activity-range">
+                        Activity period
+                    </label>
+
+                    <select id="server-status-activity-range">
+                        <option value="24h">Last 24 hours</option>
+                        <option value="7d">Last 7 days</option>
+                        <option value="30d">Last 30 days</option>
+                        <option value="90d">Last 90 days</option>
+                        <option value="6m">Last 6 months</option>
+                        <option value="1y">Last 12 months</option>
+                        <option value="3y">Last 3 years</option>
+                        <option value="5y">Last 5 years</option>
+                        <option value="all">All time</option>
+                        <option value="custom">Custom range</option>
+                    </select>
+                </div>
+
+                <div class="field server-status-chart-type-field">
+                    <label>Chart type</label>
+                    <div class="ui small basic buttons"
+                        role="group"
+                        aria-label="Chart type">
+                        <button type="button"
+                                id="server-status-chart-bar"
+                                class="ui active button"
+                                aria-pressed="true">
+                            <i class="chart bar icon"></i>
+                            Bars
+                        </button>
+                        <button type="button"
+                                id="server-status-chart-line"
+                                class="ui button"
+                                aria-pressed="false">
+                            <i class="chart line icon"></i>
+                            Line
+                        </button>
+                    </div>
+                </div>
+
+                <div class="server-status-activity-feedback">
+                    <div id="server-status-activity-refresh-policy"
+                        class="server-status-muted">
+                        Auto-refresh interval: 1 min
+                    </div>
+                    <div id="server-status-activity-state"
+                        class="server-status-activity-state"
+                        role="status"
+                        aria-live="polite">
+                    </div>
+                </div>
+            </div>
+
+            <div id="server-status-activity-custom"
+                 class="server-status-activity-custom"
+                 hidden>
+
+                <div class="field">
+                    <label for="server-status-activity-start">
+                        Start date (UTC)
+                    </label>
+
+                    <input type="date"
+                           id="server-status-activity-start">
+                </div>
+
+                <div class="field">
+                    <label for="server-status-activity-end">
+                        End date (UTC)
+                    </label>
+
+                    <input type="date"
+                           id="server-status-activity-end">
+                </div>
+
+                <button type="button"
+                        id="server-status-activity-apply"
+                        class="ui small primary button">
+                    Apply range
+                </button>
+
+            </div>
+
+        </div>
+
+        <div class="server-status-activity-metrics">
+
+            <div>
+                <span>Total submissions</span>
+
+                <strong id="server-status-activity-total">
+                    {{ submission_activity.total }}
+                </strong>
+            </div>
+
+            <div>
+                <span id="server-status-activity-average-label">
+                    Average / hour
+                </span>
+
+                <strong id="server-status-activity-average">
+                    {{ submission_activity.average }}
+                </strong>
+            </div>
+
+            <div>
+                <span id="server-status-activity-peak-label">
+                    Peak / hour
+                </span>
+
+                <strong id="server-status-activity-peak">
+                    {{ submission_activity.peak }}
+                </strong>
+            </div>
+
+        </div>
+
+        <div class="server-status-chart-container">
+            <canvas id="server-status-activity-chart"
+                    role="img"
+                    aria-label="Number of submissions created per hour in UTC">
+            </canvas>
+        </div>
+
+        <div id="server-status-chart-error"
+             class="server-status-muted"
+             hidden>
+            Submission activity chart is unavailable.
+        </div>
+
+    </div>
+
+    {{ submission_activity|json_script:"server-status-activity-data" }}
+
+</div>

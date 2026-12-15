@@ -422,6 +422,10 @@ class CustomPasswordResetForm(auth_forms.PasswordResetForm):
 
         email_message.send()
 
+    def save(self, *args, **kwargs):
+        kwargs["domain_override"] = settings.DOMAIN_NAME
+        return super().save(*args, **kwargs)
+
 
 # auth_views
 # https://devdocs.io/django~2.2/topics/auth/default#django.contrib.auth.views.PasswordChangeView # Search for PasswordResetView

@@ -194,7 +194,6 @@
         self.selected_tasks = undefined
 
         self.children = []
-        self.children_statuses = {}
         self.datasets = {}
         self.organizations = []
 
@@ -321,27 +320,30 @@
 
         self.handle_websocket = function (submission_id, data) {
             submission_id = _.toNumber(submission_id)
+
             if (self.selected_submission.id !== submission_id && !_.includes(self.children, submission_id)) {
                 // not a submission we care about
                 return
             }
-            let done_states = ['Finished', 'Cancelled', 'Unknown', 'Failed']
+
             let message = data.message
             let kind = data.kind
+
             if (kind === 'status_update') {
-                if (submission_id !== self.selected_submission.id) {
-                    self.children_statuses[submission_id] = data.status
-                    if (_.every(self.children, child => _.includes(done_states, self.children_statuses[child]))) {
-                        CODALAB.events.trigger('submission_status_update', {
-                            submission_id: self.selected_submission.id,
-                            status: 'Finished'
-                        })
-                    }
-                }
                 self.status_received = true
-                CODALAB.events.trigger('submission_status_update', {submission_id: submission_id, status: data.status})
+
+                CODALAB.events.trigger('submission_status_update', {
+                    submission_id: submission_id,
+                    status: data.status
+                })
+
             } else if (kind === 'child_update') {
-                self.children.push(data.child_id)
+                let child_id = _.toNumber(data.child_id)
+
+                if (!_.includes(self.children, child_id)) {
+                    self.children.push(child_id)
+                }
+
                 self.update()
                 $('.menu .item', self.root).tab()
             } else if (kind === 'detailed_result_update') {
@@ -498,7 +500,6 @@
             }
             var data_file = self.refs.data_file.refs.file_input.files[0]
             self.children = []
-            self.children_statuses = {}
             CODALAB.api.create_dataset(data_file_metadata, data_file, self.file_upload_progress_handler)
                 .done(function (data) {
                     self.lines = {}

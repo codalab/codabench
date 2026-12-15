@@ -49,3 +49,9 @@ DEFAULT_TAXONOMY = {
         "SemEval"
     ]
 }
+
+DEFAULT_CATEGORY_COLORS = {
+    "Machine Learning Domain": "#BAE4FF",
+    "Fields of Application": "#E1F8E0",
+    "Conference": "#EFD9F0",
+}

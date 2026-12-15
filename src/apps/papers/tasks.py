@@ -1,6 +1,7 @@
 # Named tasks.py on purpose so Celery's autodiscover_tasks() registers @app.task
 import logging
 
+import requests
 from django.db import DataError, transaction
 
 from celery_config import app
@@ -30,6 +31,18 @@ def sync_citing_papers(source='openalex', skip_thumbnails=False):
         fetched = e.papers
         partial_error = str(e.original_exception)
         logger.warning(f"Partial fetch from '{source}' ({len(fetched)} papers salvaged): {partial_error}")
+    except requests.RequestException as e:
+        # Source unreachable (network down, API error): nothing fetched, so existing
+        # papers are left untouched and the next scheduled run will retry
+        logger.error(f"Hall of Papers sync failed: could not fetch from '{source}': {e}")
+        return {
+            'total': 0,
+            'created': 0,
+            'updated': 0,
+            'thumbnails': 0,
+            'partial_error': None,
+            'error': str(e),
+        }
 
     created_count = 0
     updated_count = 0
@@ -79,4 +92,5 @@ def sync_citing_papers(source='openalex', skip_thumbnails=False):
         'updated': updated_count,
         'thumbnails': thumb_count,
         'partial_error': partial_error,
+        'error': None,
     }

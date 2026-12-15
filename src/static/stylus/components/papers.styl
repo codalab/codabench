@@ -1,6 +1,7 @@
 /* --------------------------------------------------------------------------------------
  Hall of Papers (templates/components/paper.html, templates/papers/list.html)
- Reuses grid/layout/toolbar classes from benchmarks.styl, public_competitions.styl and buttons.styl.
+ Reuses the layout classes from page_layout.styl, the pills from benchmark_card.styl,
+ and the toolbar and buttons from public_competitions.styl and buttons.styl.
  */
 
 .paper-card
@@ -136,4 +137,14 @@
         &:focus
             outline none
             border-color $cb-blue-500
+
+.papers-results-count
+    margin 0 0 14px
+    color #6b7785
+    font-size 14px
+    text-align left
+
+    strong
+        color $cb-navy-900
+        font-weight 600
 

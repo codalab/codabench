@@ -1,0 +1,37 @@
+/* --------------------------------------------------------------------------------------
+ Mixins shared by the redesigned pages.
+ Why not in mixins.styl: that file is imported last, and it also redefines transition,
+ border-radius and box-shadow, which would change every rule if it were imported first.
+ */
+
+// Square logo or photo, or the first letter of the name when there is none
+logo-tile(size, font-size, radius = 10px)
+    flex none
+    display flex
+    align-items center
+    justify-content center
+    width size
+    height size
+    overflow hidden
+    border-radius radius
+    border 1px solid rgba($cb-blue-500, 0.25)
+    background linear-gradient(135deg, $cb-blue-500, $cb-blue-400)
+    color #fff
+    font-size font-size
+    font-weight 700
+
+    // Fill the whole square (edges of non-square images are cropped)
+    img
+        width 100%
+        height 100%
+        object-fit cover
+        background-color #fff
+
+// Small round label in capitals, for example the competition type or a member's role
+uppercase-pill()
+    padding 2px 8px
+    border-radius 999px
+    font-size 11px
+    font-weight 600
+    letter-spacing 0.05em
+    text-transform uppercase

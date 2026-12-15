@@ -22,10 +22,11 @@ from django.utils.timezone import now
 
 class TagSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source='category.name', read_only=True)
+    color = serializers.CharField(source='category.color', read_only=True)
 
     class Meta:
         model = Tag
-        fields = ('id', 'name', 'category', 'category_name')
+        fields = ('id', 'name', 'category', 'category_name', 'color')
 
 
 class PhaseSerializer(WritableNestedModelSerializer):
@@ -329,6 +330,11 @@ class CompetitionSerializer(DefaultUserCreateMixin, WritableNestedModelSerialize
 
         instance = super().create(validated_data)
 
+        # Same as in update(): collaborators need a CompetitionParticipant entry
+        # ('_ensure_organizer_participants_accepted' then approves them)
+        for collaborator in instance.collaborators.all():
+            CompetitionParticipant.objects.get_or_create(user=collaborator, competition=instance)
+
         # Ensure a forum is created for this competition
         Forum.objects.create(competition=instance)
 
@@ -525,7 +531,7 @@ class CompetitionSerializerSimple(serializers.ModelSerializer):
                     'name': tag.name,
                     'category': tag.category.name,
                     'category_id': tag.category_id,
-                    'color': int(((tag.category_id + 45) * 137.5) % 360),
+                    'color': tag.category.color,
                 }
                 for tag in obj.tags.all()
             ]
@@ -632,6 +638,7 @@ class DashboardCompetitionSerializer(serializers.ModelSerializer):
                     'name': tag.name,
                     'category': tag.category.name if tag.category else 'Other',
                     'category_id': tag.category_id,
+                    'color': tag.category.color if tag.category else '',
                 }
                 for tag in obj.tags.all()
             ]

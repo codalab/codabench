@@ -189,6 +189,14 @@ SOCIAL_AUTH_ADMIN_USER_SEARCH_FIELDS = ['username', 'first_name', 'email']
 AUTH_USER_MODEL = 'profiles.User'
 SOCIAL_AUTH_USER_MODEL = 'profiles.User'
 
+# Password strength rules, applied at signup and password reset/change (#2610)
+AUTH_PASSWORD_VALIDATORS = [
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 8}},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
+]
+
 # =============================================================================
 # Debugging
 # =============================================================================
@@ -280,7 +288,7 @@ CELERY_BEAT_SCHEDULE = {
     },
     'sync_citing_papers': {
         'task': 'papers.tasks.sync_citing_papers',
-        'schedule': timedelta(days=1),  # Run every 24 hours
+        'schedule': timedelta(days=7),  # Run every week
     },
 }
 CELERY_TIMEZONE = 'UTC'
