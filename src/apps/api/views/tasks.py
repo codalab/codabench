@@ -9,7 +9,7 @@ from django.db import transaction
 
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.filters import SearchFilter
@@ -17,7 +17,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 
 from api.pagination import BasicPagination
 from api.serializers import tasks as serializers
-from competitions.models import Phase
+from competitions.models import Competition, PhaseTaskInstance
 from profiles.models import User
 from tasks.models import Task
 from datasets.models import Data
@@ -29,6 +29,14 @@ def collaborator_tasks_filter(user):
     Being a collaborator of a competition created by someone else is not enough, because a competition owner
     can add anyone as a collaborator without their consent"""
     return Q(phases__competition__created_by=F('created_by'), phases__competition__collaborators=user)
+
+
+def visible_competitions_filter(user):
+    """Competitions a user may see listed next to a task: published ones and the ones they organize.
+    Why: a public task can be used by someone else's private competition, whose title must not leak"""
+    if user.is_superuser:
+        return Q()
+    return Q(published=True) | Q(created_by=user) | Q(collaborators=user)
 
 
 # TODO: TaskViewSimple uses simple serializer from tasks, which exists purely for the use of Select2 on phase modal
@@ -53,20 +61,29 @@ class TaskViewSet(ModelViewSet):
                 'solutions',
                 'solutions__data'
             )
+            # `competition` lists the tasks of one competition, e.g. from the competition editor
+            competition = self.request.query_params.get('competition')
             task_filter = Q(created_by=self.request.user) | Q(shared_with=self.request.user)
             # when there is `public` in the query params, it means user has checked on the front-end
             # the Show public tasks checkbox.
             # When a user clicks that public task that may not belong to the user, we want to show
             # the public task to the user and hence we check the `retrieve` action
-            if self.request.query_params.get('public') or self.action == 'retrieve':
+            # Why competition: the tasks of a competition should all be listed, whatever the checkboxes say
+            if self.request.query_params.get('public') or self.action == 'retrieve' or competition:
                 task_filter |= Q(is_public=True)
             # `collaborations` is sent when the user checks Show Co-organized Tasks on the front-end
             # retrieve is needed to open the edit form of these tasks
-            if self.request.query_params.get('collaborations') or self.action == 'retrieve':
+            if self.request.query_params.get('collaborations') or self.action == 'retrieve' or competition:
                 task_filter |= collaborator_tasks_filter(self.request.user)
             # Removed the "task validation" process (https://github.com/codalab/codabench/pull/1962)
             # We now always set "validated" to False. The "task validation" was only partly implemented and never used.
             qs = qs.filter(task_filter)
+            if competition:
+                if not competition.isdigit():
+                    raise ValidationError({'competition': 'Must be a competition id'})
+                # Only competitions the user can see, so the filter does not tell which public tasks a private competition uses
+                visible_competitions = Competition.objects.filter(visible_competitions_filter(self.request.user), pk=competition)
+                qs = qs.filter(phases__competition__in=visible_competitions)
             qs = qs.annotate(validated=Value(False, output_field=BooleanField()))
         return qs.order_by('-created_when').distinct()
 
@@ -80,13 +97,26 @@ class TaskViewSet(ModelViewSet):
     def get_serializer_context(self):
         context = super().get_serializer_context()
         qs = self.get_queryset()
+        task_ids = qs.values_list('pk', flat=True)
 
-        phases = Phase.objects.filter(tasks__pk__in=qs.values_list('pk', flat=True))
-        context['task_titles'] = defaultdict(list)
-        for task in phases.values('tasks__pk', 'competition__title'):
-            context['task_titles'][task['tasks__pk']].append(task['competition__title'])
+        # Competitions using each task: `used_task_ids` counts them all, `task_competitions` only the visible ones
+        visible_competition_ids = set(
+            Competition.objects.filter(visible_competitions_filter(self.request.user), phases__tasks__in=task_ids).values_list('pk', flat=True)
+        )
+        context['used_task_ids'] = set()
+        context['task_competitions'] = defaultdict(list)
+        task_instances = PhaseTaskInstance.objects.filter(task__in=task_ids).values(
+            'task_id', 'phase__competition_id', 'phase__competition__title'
+        ).order_by('phase__competition_id').distinct()
+        for instance in task_instances:
+            context['used_task_ids'].add(instance['task_id'])
+            if instance['phase__competition_id'] in visible_competition_ids:
+                context['task_competitions'][instance['task_id']].append({
+                    'id': instance['phase__competition_id'],
+                    'title': instance['phase__competition__title'],
+                })
 
-        users = User.objects.filter(shared_tasks__pk__in=qs.values_list('pk', flat=True))
+        users = User.objects.filter(shared_tasks__pk__in=task_ids)
         context['shared_with'] = defaultdict(list)
         for user in users.values('username', 'shared_tasks__pk'):
             context['shared_with'][user['shared_tasks__pk']].append(user['username'])

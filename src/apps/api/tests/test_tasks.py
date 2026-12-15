@@ -288,6 +288,38 @@ class TestUpdateTaskPermissions(APITestCase):
         assert self.list_tasks(self.stranger, public=True)[self.task.pk]['can_edit'] is False
 
 
+class TestTaskCompetitions(APITestCase):
+    def setUp(self):
+        self.owner = UserFactory()
+        self.collaborator = UserFactory()
+        self.stranger = UserFactory()
+        self.task = TaskFactory(created_by=self.owner)
+        TaskFactory(created_by=self.owner)
+        self.competition = CompetitionFactory(created_by=self.owner, collaborators=[self.collaborator], published=False)
+        PhaseFactory(competition=self.competition, tasks=[self.task])
+
+    def list_tasks(self, user, **params):
+        self.client.force_login(user)
+        resp = self.client.get(reverse('task-list'), params)
+        assert resp.status_code == status.HTTP_200_OK
+        return {task['id']: task for task in resp.data['results']}
+
+    def test_competition_filter_lists_tasks_of_the_competition(self):
+        assert set(self.list_tasks(self.owner, competition=self.competition.pk)) == {self.task.pk}
+        # Without the Show Co-organized Tasks checkbox, so the link from the competition editor always works
+        tasks = self.list_tasks(self.collaborator, competition=self.competition.pk)
+        assert tasks[self.task.pk]['competitions'] == [{'id': self.competition.pk, 'title': self.competition.title}]
+
+    def test_private_competition_is_not_revealed(self):
+        """A public task can be used by someone else's private competition, whose title must not leak"""
+        self.task.is_public = True
+        self.task.save()
+        assert self.list_tasks(self.stranger, competition=self.competition.pk) == {}
+        task = self.list_tasks(self.stranger, public=True)[self.task.pk]
+        assert task['competitions'] == []
+        assert task['is_used_in_competitions'] is True
+
+
 class TestTaskContentUpdatedWhen(APITestCase):
     """content_updated_when only moves when a change affects how submissions are run"""
     def setUp(self):
