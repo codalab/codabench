@@ -113,6 +113,8 @@
 {% endblock %}
 
 {% block extra_js %}
+    <!-- Closes open competition dropdowns on paper cards on outside click or Escape -->
+    <script src="{% static "js/ours/paper_cards.js" %}"></script>
     <script>
         (function () {
             var form = document.getElementById('papers-filters-form')
