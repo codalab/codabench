@@ -107,14 +107,14 @@
 
         <!--  Linked Papers (Hall of Papers)  -->
         <div class="field">
-            <label>Related Papers (Hall of Papers)</label>
+            <label>Related Papers</label>
             <div class="ui segment comp-editor-papers-list">
                 <div class="ui labels">
                     <a class="ui blue label" each="{ paper in selected_papers }" title="{ paper.title }">
                         <span class="comp-editor-paper-title">{ format_paper_label(paper) }</span>
                         <i class="delete icon" onclick="{ remove_paper }"></i>
                     </a>
-                    <span if="{ selected_papers.length === 0 }" class="comp-editor-papers-empty">No papers linked</span>
+                    <span if="{ selected_papers.length === 0 }" class="comp-editor-papers-empty">No papers related</span>
                 </div>
             </div>
             <div class="ui fluid search selection dropdown" ref="paper_search">
