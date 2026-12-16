@@ -14,8 +14,8 @@ MAX_PDF_BYTES = 15 * 1024 * 1024  # cap downloads to avoid exhausting worker mem
 THUMBNAIL_WIDTH = 240  # px (2x Retina for ~120-140px card thumbnails)
 
 
-def generate_pdf_thumbnail(pdf_url):
-    """Download an open-access PDF and render its first page to a WebP thumbnail."""
+def download_pdf(pdf_url):
+    """Download an open-access PDF and return raw bytes, or None if invalid/too large."""
     if not pdf_url or urlparse(pdf_url).scheme not in ('http', 'https'):
         return None
 
@@ -38,19 +38,35 @@ def generate_pdf_thumbnail(pdf_url):
     if not pdf_bytes.startswith(b'%PDF'):
         return None
 
-    # Render page 1 only at target width, then encode to WebP
+    return pdf_bytes
+
+
+def render_pdf_thumbnail(pdf_bytes):
+    """Render page 1 of a PDF payload at target width and encode to WebP."""
+    if not pdf_bytes or not pdf_bytes.startswith(b'%PDF'):
+        return None
+
     try:
         doc = pdfium.PdfDocument(pdf_bytes)
         try:
             page = doc[0]
             width_pt, _ = page.get_size()
+            if width_pt <= 0:
+                return None
             pil_img = page.render(scale=THUMBNAIL_WIDTH / width_pt).to_pil()
         finally:
             doc.close()
     except (pdfium.PdfiumError, IndexError) as exc:
-        logger.warning(f"Failed to render PDF {pdf_url}: {exc}")
+        logger.warning(f"Failed to render PDF thumbnail: {exc}")
         return None
 
     buf = io.BytesIO()
     pil_img.save(buf, format='WEBP', quality=82)
     return ContentFile(buf.getvalue())
+
+
+def generate_pdf_thumbnail(pdf_url, pdf_bytes=None):
+    """Download an open-access PDF (unless already provided) and render page 1 to a WebP thumbnail."""
+    if pdf_bytes is None:
+        pdf_bytes = download_pdf(pdf_url)
+    return render_pdf_thumbnail(pdf_bytes)

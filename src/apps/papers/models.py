@@ -1,9 +1,23 @@
+from django.apps import apps
 from django.db import models, transaction
+from django.db.models import F, Prefetch
 from django.db.models.signals import post_delete, pre_save
 from django.dispatch import receiver
 from django.utils.timezone import now
 
 from utils.data import PathWrapper
+
+
+class PaperQuerySet(models.QuerySet):
+    def with_public_competitions(self):
+        Competition = apps.get_model('competitions', 'Competition')
+        return self.prefetch_related(
+            Prefetch(
+                'competitions',
+                queryset=Competition.objects.filter(published=True).only('id', 'title').order_by('-id'),
+                to_attr='public_competitions',
+            )
+        )
 
 
 class Paper(models.Model):
@@ -16,11 +30,14 @@ class Paper(models.Model):
     url = models.URLField(max_length=512, blank=True, default='')
     pdf_url = models.URLField(max_length=512, blank=True, default='')
     thumbnail = models.ImageField(upload_to=PathWrapper('paper_thumbnails'), null=True, blank=True)
+    competitions = models.ManyToManyField('competitions.Competition', blank=True, related_name='papers')
     is_visible = models.BooleanField(default=True, db_index=True)
     created_when = models.DateTimeField(default=now)
 
+    objects = PaperQuerySet.as_manager()
+
     class Meta:
-        ordering = ('-publication_date', '-citation_count', '-id')
+        ordering = (F('publication_date').desc(nulls_last=True), '-citation_count', '-id')
 
     def __str__(self):
         year = self.publication_date.year if self.publication_date else 'n.d.'

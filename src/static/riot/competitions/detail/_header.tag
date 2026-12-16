@@ -102,6 +102,34 @@
                         <a class="ui tiny basic teal label">{competition.submissions_count}</a>
                         <div class="ui tiny teal button">Submissions</div>
                     </div>
+                    <!-- Linked Research Papers -->
+                    <a if="{ linked_papers.length === 1 }"
+                       class="ui tiny left labeled fluid button comp-paper-stat-button"
+                       href="{ paper_href(linked_papers[0]) }"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       title="{ linked_papers[0].title }">
+                        <span class="ui tiny basic blue label"><i class="file alternate outline icon"></i></span>
+                        <div class="ui tiny blue button">Paper</div>
+                    </a>
+                    <div if="{ linked_papers.length > 1 }"
+                         class="ui tiny left labeled fluid button comp-paper-stat-button">
+                        <span class="ui tiny basic blue label">{ linked_papers.length }</span>
+                        <div class="ui tiny blue dropdown button comp-papers-dropdown">
+                            <span>Papers</span>
+                            <i class="dropdown icon"></i>
+                            <div class="menu">
+                                <a each="{ paper in linked_papers }"
+                                   class="item"
+                                   href="{ paper_href(paper) }"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   title="{ paper.title }">
+                                    { paper_label(paper) }
+                                </a>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -227,25 +255,51 @@
 
         self.files = []
 
+        self.linked_papers = []
+
         self.tr_show = false
+
+        self.paper_href = function (paper) {
+            if (!paper) return ''
+            const candidates = [
+                paper.url,
+                paper.pdf_url,
+                paper.doi ? `https://doi.org/${paper.doi}` : '',
+            ]
+            return candidates.find(url => typeof url === 'string' && /^https?:\/\//i.test(url)) || ''
+        }
+
+        self.paper_label = function (paper) {
+            if (!paper) return ''
+            const year = paper.publication_date ? paper.publication_date.slice(0, 4) : ''
+            return year ? `${paper.title} (${year})` : paper.title
+        }
 
         CODALAB.events.on('competition_loaded', function (competition) {
             competition.admin = CODALAB.state.user.has_competition_admin_privileges(competition)
             self.competition = competition
+            self.linked_papers = (competition.papers || []).filter(paper => !!self.paper_href(paper))
             self.update()
             
             if (competition.tags && competition.tags.length > 0) {
                 CODALAB.api.request('GET', URLS.API + 'tags/')
                     .done(function (tags) {
                         const tagMap = _.keyBy(tags, 'id');
-                        self.resolved_tags = competition.tags.map(id => tagMap[id]).filter(Boolean);
+                        self.resolved_tags = competition.tags
+                            .map(id => tagMap[id])
+                            .filter(Boolean)
+                            .sort((a, b) => (a.category - b.category) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
                         self.update();
                     });
+            } else {
+                self.resolved_tags = [];
+                self.update();
             }
             if (self.competition.admin) {
                 self.update_files()
             }
-            $('.dropdown', self.root).dropdown()
+            $('.dropdown:not(.comp-papers-dropdown)', self.root).dropdown()
+            $('.comp-papers-dropdown', self.root).dropdown({ action: 'hide' })
         })
 
         self.close_modal = selector => $(selector).modal('hide')

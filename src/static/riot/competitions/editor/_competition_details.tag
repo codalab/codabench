@@ -105,6 +105,26 @@
             <input type="text" ref="report" placeholder="Example: https://example.com/report.pdf" onchange="{form_updated}">
         </div>
 
+        <!--  Linked Papers (Hall of Papers)  -->
+        <div class="field">
+            <label>Related Papers (Hall of Papers)</label>
+            <div class="ui segment comp-editor-papers-list">
+                <div class="ui labels">
+                    <a class="ui blue label" each="{ paper in selected_papers }" title="{ paper.title }">
+                        <span class="comp-editor-paper-title">{ format_paper_label(paper) }</span>
+                        <i class="delete icon" onclick="{ remove_paper }"></i>
+                    </a>
+                    <span if="{ selected_papers.length === 0 }" class="comp-editor-papers-empty">No papers linked</span>
+                </div>
+            </div>
+            <div class="ui fluid search selection dropdown" ref="paper_search">
+                <input type="hidden" name="paper_search">
+                <i class="dropdown icon"></i>
+                <div class="default text">Search Hall of Papers by title, author, venue, or DOI...</div>
+                <div class="menu"></div>
+            </div>
+        </div>
+
         <!--  Fact Sheet  -->
         <div class="field smaller-mde">
             <label>Fact Sheet</label>
@@ -359,6 +379,41 @@
                 maxResults: 5,
                 onChange: self.form_updated
             })
+            $(self.refs.paper_search).dropdown({
+                apiSettings: {
+                    url: `${URLS.API}papers/?search={query}`,
+                    cache: false,
+                    onResponse: function (response) {
+                        const results = (response && response.results) || []
+                        const selectedIds = new Set(self.selected_papers.map(p => p.id))
+                        results.forEach(paper => { self.papers_by_id[paper.id] = paper })
+                        return {
+                            success: true,
+                            results: results
+                                .filter(paper => !selectedIds.has(paper.id))
+                                .map(paper => ({
+                                    // Escape HTML: Semantic UI 2.4 injects result names into innerHTML
+                                    name: _.escape(self.format_paper_label(paper)),
+                                    value: String(paper.id),
+                                }))
+                        }
+                    }
+                },
+                preserveHTML: false,
+                saveRemoteData: false,
+                minCharacters: 2,
+                onChange: function (value) {
+                    const paper = value && self.papers_by_id[parseInt(value, 10)]
+                    if (paper && !self.selected_papers.some(p => p.id === paper.id)) {
+                        self.selected_papers.push(paper)
+                        self.update()
+                        self.form_updated()
+                    }
+                    if (value) {
+                        setTimeout(() => $(self.refs.paper_search).dropdown('clear'), 0)
+                    }
+                }
+            })
             self.update()
         })
 
@@ -367,6 +422,21 @@
         self.all_tags = {}
         self.selected_tag_ids = []
         self.selected_tags_cache = []
+        self.selected_papers = []
+        self.papers_by_id = {}
+
+        self.format_paper_label = function(paper) {
+            if (!paper) return ''
+            const year = paper.publication_date ? paper.publication_date.slice(0, 4) : ''
+            return year ? `${paper.title} (${year})` : paper.title
+        }
+
+        self.remove_paper = function(e) {
+            const paper_id = e.item.paper.id
+            self.selected_papers = self.selected_papers.filter(p => p.id !== paper_id)
+            self.update()
+            self.form_updated()
+        }
 
         self.update_selected_tags_cache = function() {
             self.selected_tags_cache = self.selected_tag_ids.map(id => self.all_tags[id]).filter(Boolean);
@@ -409,6 +479,7 @@
             self.data["description"] = self.markdown_editor.value()
             self.data["queue"] = self.refs.queue.value
             self.data["tags"] = self.selected_tag_ids
+            self.data["papers"] = self.selected_papers.map(paper => paper.id)
             self.data["enable_detailed_results"] = self.refs.detailed_results.checked
             self.data["show_detailed_results_in_submission_panel"] = self.refs.show_detailed_results_in_submission_panel.checked
             self.data["show_detailed_results_in_leaderboard"] = self.refs.show_detailed_results_in_leaderboard.checked
@@ -556,6 +627,9 @@
                 self.update_selected_tags_cache();
                 self.update();
             }
+            if (Array.isArray(competition.papers)) {
+                self.selected_papers = competition.papers.slice()
+            }
             self.refs.detailed_results.checked = competition.enable_detailed_results
             self.refs.show_detailed_results_in_submission_panel.checked = competition.show_detailed_results_in_submission_panel
             self.refs.show_detailed_results_in_leaderboard.checked = competition.show_detailed_results_in_leaderboard
@@ -584,7 +658,7 @@
             // Put dropdown 'set selected' here so it doesn't trigger on_change:form_updated() before fact_sheet_questions is set
             $(self.refs.competition_type).dropdown('set selected', competition.competition_type)
             // Form change events
-            $(':input', self.root).not('[type="file"]').not('button').not('[readonly]').each(function(i, field) {
+            $(':input', self.root).not('[type="file"]').not('button').not('[readonly]').not('.search').each(function(i, field) {
                 this.addEventListener('keyup', self.form_updated)
             })
         })

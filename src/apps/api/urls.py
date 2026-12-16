@@ -16,6 +16,7 @@ from .views import (
     dashboard,
     datasets,
     external_competitions,
+    papers,
     profiles,
     leaderboards,
     submissions,
@@ -38,6 +39,7 @@ router.register('participants', competitions.CompetitionParticipantViewSet, 'par
 router.register('queues', queues.QueueViewSet, 'queues')
 router.register('users', profiles.UserViewSet, 'users')
 router.register('organizations', profiles.OrganizationViewSet, 'organizations')
+router.register('papers', papers.PaperViewSet, 'papers')
 
 
 urlpatterns = [

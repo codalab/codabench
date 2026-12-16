@@ -38,7 +38,7 @@ class HomeView(TemplateView):
         context['news_posts'] = HomePageNewsPostSerializer(news_posts, many=True).data
 
         # Only the 3 latest citing papers are shown on the home page
-        context['latest_papers'] = Paper.objects.filter(is_visible=True)[:3]
+        context['latest_papers'] = Paper.objects.filter(is_visible=True).with_public_competitions()[:3]
 
         # Recent leaves out the popular benchmarks so none is shown twice
         popular = get_popular_benchmarks()

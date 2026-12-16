@@ -43,11 +43,33 @@
             </span>
         </div>
 
-        {% if paper.pdf_url %}
+        {% if paper.public_competitions or paper.pdf_url %}
             <div class="paper-card-actions">
-                <a class="cb-button cb-button-small cb-button-secondary" href="{{ paper.pdf_url }}" target="_blank" rel="noopener noreferrer">
-                    <i class="file pdf outline icon"></i>PDF
-                </a>
+                {% if paper.public_competitions|length == 1 %}
+                    {% with comp=paper.public_competitions.0 %}
+                        <a class="cb-button cb-button-small cb-button-secondary" href="{% url 'competitions:detail' pk=comp.id %}" title="{{ comp.title }}" aria-label="Competition: {{ comp.title }}">
+                            <i class="trophy icon" aria-hidden="true"></i>
+                        </a>
+                    {% endwith %}
+                {% elif paper.public_competitions|length > 1 %}
+                    <details class="paper-benchmarks-dropdown">
+                        <summary class="cb-button cb-button-small cb-button-secondary" title="{{ paper.public_competitions|length }} linked competitions" aria-label="{{ paper.public_competitions|length }} linked competitions">
+                            <i class="trophy icon" aria-hidden="true"></i>({{ paper.public_competitions|length }})<i class="bi bi-chevron-down paper-benchmarks-chevron" aria-hidden="true"></i>
+                        </summary>
+                        <div class="paper-benchmarks-menu">
+                            {% for comp in paper.public_competitions %}
+                                <a class="paper-benchmarks-item" href="{% url 'competitions:detail' pk=comp.id %}" title="{{ comp.title }}">
+                                    {{ comp.title }}
+                                </a>
+                            {% endfor %}
+                        </div>
+                    </details>
+                {% endif %}
+                {% if paper.pdf_url %}
+                    <a class="cb-button cb-button-small cb-button-secondary" href="{{ paper.pdf_url }}" target="_blank" rel="noopener noreferrer">
+                        <i class="file pdf outline icon"></i>PDF
+                    </a>
+                {% endif %}
             </div>
         {% endif %}
     </div>

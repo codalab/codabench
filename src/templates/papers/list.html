@@ -66,6 +66,11 @@
                                 <input type="number" name="min_citations" min="0" value="{{ filters.min_citations }}" placeholder="e.g. 5" aria-label="Minimum citations">
                             </label>
                         </div>
+
+                        <div class="public-competitions-group">
+                            <p class="public-competitions-group-title">Competitions</p>
+                            <label><input type="checkbox" name="has_competition" value="true"{% if filters.has_competition %} checked{% endif %}> Linked to a competition</label>
+                        </div>
                     </div>
                 </div>
             </form>

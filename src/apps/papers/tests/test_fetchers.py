@@ -6,7 +6,7 @@ from requests.exceptions import HTTPError
 
 from papers.fetchers.exceptions import PartialFetchError
 from papers.fetchers.openalex_fetcher import fetch_openalex_papers, parse_openalex_work
-from papers.fetchers.thumbnails import generate_pdf_thumbnail
+from papers.fetchers.thumbnails import generate_pdf_thumbnail, render_pdf_thumbnail
 
 
 def _mock_response(json_data, raise_for_status=None):
@@ -124,3 +124,14 @@ class PdfThumbnailTests(TestCase):
         mock_get.return_value = resp
 
         self.assertIsNone(generate_pdf_thumbnail('https://example.org/paper.pdf'))
+
+    @mock.patch('papers.fetchers.thumbnails.pdfium.PdfDocument')
+    def test_render_pdf_thumbnail_guards_zero_width_page(self, mock_doc_cls):
+        mock_page = mock.MagicMock()
+        mock_page.get_size.return_value = (0, 792)
+        mock_doc = mock.MagicMock()
+        mock_doc.__getitem__.return_value = mock_page
+        mock_doc_cls.return_value = mock_doc
+
+        self.assertIsNone(render_pdf_thumbnail(b'%PDF-1.4 fake'))
+        mock_doc.close.assert_called_once()
