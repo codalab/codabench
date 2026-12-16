@@ -1,6 +1,6 @@
-import asyncio
 from os.path import basename
 
+from django.db import transaction
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from profiles.models import CustomGroup
@@ -26,6 +26,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
     owner = serializers.CharField(source='owner.username')
     phase_name = serializers.CharField(source='phase.name')
     on_leaderboard = serializers.BooleanField(read_only=True)
+    can_migrate = serializers.BooleanField(read_only=True)
     task = TaskSerializer()
     created_when = serializers.DateTimeField()
     auto_run = serializers.SerializerMethodField(read_only=True)
@@ -56,6 +57,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
             'fact_sheet_answers',
             'leaderboard',
             'on_leaderboard',
+            'can_migrate',
             'task',
             'auto_run',
             'can_make_submissions_public',
@@ -70,6 +72,7 @@ class SubmissionSerializer(serializers.ModelSerializer):
             'is_specific_task_re_run',
             'leaderboard',
             'on_leaderboard',
+            'can_migrate',
         )
 
     def get_filename(self, instance):
@@ -225,56 +228,103 @@ class SubmissionCreationSerializer(DefaultUserCreateMixin, serializers.ModelSeri
         return data
 
     def update(self, submission, validated_data):
+        from competitions.tasks import run_submission, send_submission_message
 
-        # Cannot change submission if secret key is not valid
-        if submission.secret != validated_data.get('secret'):
-            raise PermissionDenied("Submission secret invalid")
+        with transaction.atomic():
+            parent = None
 
-        # Task of a submission cannot be updated
-        if "task" in validated_data:
-            raise PermissionDenied("Task of a submission cannot be update")
+            # Always lock the parent before the child.
+            if submission.parent_id:
+                parent = Submission.objects.select_for_update().get(
+                    pk=submission.parent_id
+                )
 
-        # Update status if it is there in validated data
-        if "status" in validated_data:
-            # Received a status update, let the frontend know
-            from channels.layers import get_channel_layer
-            channel_layer = get_channel_layer()
+            submission = Submission.objects.select_for_update().get(
+                pk=submission.pk
+            )
 
-            try:
-                loop = asyncio.get_event_loop()
-            except RuntimeError:
-                loop = asyncio.new_event_loop()
+            # Validate the current secret after acquiring the lock.
+            if submission.secret != validated_data.get('secret'):
+                raise PermissionDenied("Submission secret invalid")
 
-            loop.run_until_complete(channel_layer.group_send(f"submission_listening_{submission.owner.pk}", {
-                'type': 'submission.message',
-                'text': {
-                    "kind": "status_update",
-                    "status": validated_data["status"],
-                },
-                'submission_id': submission.id,
-            }))
+            if "task" in validated_data:
+                raise PermissionDenied(
+                    "Task of a submission cannot be updated"
+                )
 
-        if validated_data.get('status') == Submission.RUNNING and self.instance.parent is not None and self.instance.parent.status is not Submission.RUNNING:
-            self.instance.parent.status = Submission.RUNNING
-            self.instance.parent.save()
+            if submission.is_soft_deleted or (
+                parent is not None and parent.is_soft_deleted
+            ):
+                raise PermissionDenied("Submission has been deleted")
 
-        if validated_data.get("status") == Submission.SCORING:
-            # Start scoring because we're "SCORING" status now from compute worker
-            from competitions.tasks import run_submission
-            # task = validated_data.get('task_pk')
-            # if not task:
-            #     raise ValidationError('Cannot update submission. Task pk was not provided')
-            # task = Task.objects.get(id=task)
-            run_submission(submission.pk, tasks=[submission.task], is_scoring=True)
+            previous_status = submission.status
+            requested_status = validated_data.get("status")
 
-        elif validated_data.get("status") == Submission.FINISHED:
-            # We finished submission, no longer need to store submission stuff in Redis, free it up!
-            cache.delete(f"submission-{submission.pk}-log")
+            # Ignore late status updates on terminal submissions.
+            if previous_status in (
+                Submission.FINISHED,
+                Submission.FAILED,
+                Submission.CANCELLED,
+            ):
+                if (
+                    requested_status is not None
+                    and requested_status != previous_status
+                ):
+                    return submission
 
-        resp = super().update(submission, validated_data)
-        if submission.parent:
-            submission.parent.check_child_submission_statuses()
-        return resp
+            # Persist the update before triggering any side effects.
+            response = super().update(submission, validated_data)
+
+            status_changed = response.status != previous_status
+
+            if status_changed:
+                transaction.on_commit(
+                    lambda: send_submission_message(
+                        response,
+                        {
+                            "kind": "status_update",
+                            "status": response.status,
+                        },
+                    ),
+                    robust=True,
+                )
+
+            if parent is not None:
+                previous_parent_status = parent.status
+
+                parent.check_child_submission_statuses()
+
+                if parent.status != previous_parent_status:
+                    transaction.on_commit(
+                        lambda: send_submission_message(
+                            parent,
+                            {
+                                "kind": "status_update",
+                                "status": parent.status,
+                            },
+                        ),
+                        robust=True,
+                    )
+
+            # Start scoring only when entering the Scoring status.
+            if status_changed and response.status == Submission.SCORING:
+                transaction.on_commit(
+                    lambda: run_submission(
+                        response.pk,
+                        tasks=[response.task],
+                        is_scoring=True,
+                    )
+                )
+
+            elif status_changed and response.status == Submission.FINISHED:
+                transaction.on_commit(
+                    lambda: cache.delete(
+                        f"submission-{response.pk}-log"
+                    ),
+                    robust=True,
+                )
+
+        return response
 
 
 class SubmissionDetailSerializer(serializers.ModelSerializer):

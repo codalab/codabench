@@ -62,6 +62,9 @@
                            maxlength="{{ form.password1.field.max_length }}"
                            required>
                 </div>
+                <div style="margin-top: .4em; font-size: .85em; color: #999;">
+                    At least 8 characters, not only numbers, not too common or similar to your username/email.
+                </div>
             </div>
             {% if form.password1.errors %}
             <div class="ui red message">
