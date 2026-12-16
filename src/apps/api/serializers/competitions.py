@@ -6,12 +6,14 @@ from api.fields import NamedBase64ImageField
 from api.mixins import DefaultUserCreateMixin
 from api.serializers.datasets import DataDetailSerializer
 from api.serializers.leaderboards import LeaderboardSerializer, ColumnSerializer
+from api.serializers.papers import PaperSummarySerializer
 from api.serializers.profiles import CollaboratorSerializer
 from api.serializers.submissions import SubmissionScoreSerializer
 from api.serializers.tasks import PhaseTaskInstanceSerializer
 from competitions.models import Tag, Competition, Phase, Page, CompetitionCreationTaskStatus, CompetitionParticipant, CompetitionWhiteListEmail
 from forums.models import Forum
 from leaderboards.models import Leaderboard
+from papers.models import Paper
 from profiles.models import User
 from tasks.models import Task
 
@@ -254,6 +256,7 @@ class CompetitionSerializer(DefaultUserCreateMixin, WritableNestedModelSerialize
     collaborators = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True, required=False)
     queue = QueueSerializer(required=False, allow_null=True)
     tags = serializers.PrimaryKeyRelatedField(queryset=Tag.objects.all(), many=True, required=False)
+    papers = serializers.PrimaryKeyRelatedField(queryset=Paper.objects.filter(is_visible=True), many=True, required=False)
     # We're using a Base64 image field here so we can send JSON for create/update of this object, if we wanted
     # include the logo as a _file_ then we would need to use FormData _not_ JSON.
     logo = NamedBase64ImageField(required=True, allow_null=True)
@@ -294,7 +297,8 @@ class CompetitionSerializer(DefaultUserCreateMixin, WritableNestedModelSerialize
             'whitelist_emails',
             'forum_enabled',
             'enable_human_in_the_loop',
-            'tags'
+            'tags',
+            'papers',
         )
 
     def validate_phases(self, phases):
@@ -328,7 +332,11 @@ class CompetitionSerializer(DefaultUserCreateMixin, WritableNestedModelSerialize
         if 'logo' not in validated_data:
             raise ValidationError("Competitions require a logo upon creation")
 
+        papers = validated_data.pop('papers', None)
         instance = super().create(validated_data)
+
+        if papers is not None:
+            instance.papers.set(papers)
 
         # Same as in update(): collaborators need a CompetitionParticipant entry
         # ('_ensure_organizer_participants_accepted' then approves them)
@@ -355,9 +363,22 @@ class CompetitionSerializer(DefaultUserCreateMixin, WritableNestedModelSerialize
         # Remove the 'whitelist_emails' key from validated_data to prevent it from being processed again
         validated_data.pop('whitelist_emails', None)
 
+        papers = validated_data.pop('papers', None)
+
         # Continue with the regular update process
         collaborators = validated_data.get('collaborators', None)
         instance = super(CompetitionSerializer, self).update(instance, validated_data)
+
+        if papers is not None:
+            # Update only visible links via delta so hidden (staff-only) links are never touched
+            target_ids = {paper.pk for paper in papers}
+            current_visible_ids = set(instance.papers.filter(is_visible=True).values_list('id', flat=True))
+            to_remove = current_visible_ids - target_ids
+            to_add = target_ids - current_visible_ids
+            if to_remove:
+                instance.papers.remove(*to_remove)
+            if to_add:
+                instance.papers.add(*to_add)
 
         # Django 3.0 doesn't automatically cascade updates through many to many relationships
         # Rationale is that there is too much "magic" in database operations through ORM
@@ -380,6 +401,12 @@ class CompetitionSerializer(DefaultUserCreateMixin, WritableNestedModelSerialize
                 )
 
         return instance
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if 'papers' in data:
+            data['papers'] = list(instance.papers.filter(is_visible=True).values_list('id', flat=True))
+        return data
 
 
 class CompetitionUpdateSerializer(CompetitionSerializer):
@@ -405,6 +432,7 @@ class CompetitionDetailSerializer(serializers.ModelSerializer):
     queue = QueuePublicSerializer(read_only=True)
     whitelist_emails = serializers.SerializerMethodField()
     tags = serializers.PrimaryKeyRelatedField(many=True, read_only=True)
+    papers = serializers.SerializerMethodField()
 
     class Meta:
         model = Competition
@@ -441,6 +469,7 @@ class CompetitionDetailSerializer(serializers.ModelSerializer):
             'make_input_data_available',
             'registration_auto_approve',
             'tags',
+            'papers',
         )
         # Fields only visible to competition admins (creator, collaborators, staff/superusers)
         admin_fields = (
@@ -472,6 +501,9 @@ class CompetitionDetailSerializer(serializers.ModelSerializer):
     def get_owner_display_name(self, obj):
         # Get the user's display name if not None, otherwise return username
         return obj.created_by.display_name if obj.created_by.display_name else obj.created_by.username
+
+    def get_papers(self, obj):
+        return PaperSummarySerializer(obj.papers.filter(is_visible=True), many=True).data
 
     def to_representation(self, instance):
         """

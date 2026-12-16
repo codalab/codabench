@@ -71,6 +71,21 @@ class HallOfPapersViewTests(TestCase):
         self.assertEqual(len(latest), 3)
         self.assertEqual([p.id for p in latest], [self.p3.id, self.p2.id, self.p1.id])
 
+    def test_undated_papers_appear_last(self):
+        undated = PaperFactory(title='Undated Paper', publication_date=None, citation_count=999)
+
+        resp = self.client.get(reverse('papers:list'))
+        ids = [p.id for p in resp.context['papers']]
+        self.assertEqual(ids[-1], undated.id)
+
+        resp_oldest = self.client.get(reverse('papers:list'), {'ordering': 'oldest'})
+        ids_oldest = [p.id for p in resp_oldest.context['papers']]
+        self.assertEqual(ids_oldest[-1], undated.id)
+
+        resp_home = self.client.get(reverse('pages:home'))
+        home_ids = [p.id for p in resp_home.context['latest_papers']]
+        self.assertEqual(home_ids, [self.p3.id, self.p2.id, self.p1.id])
+
     def test_authors_summary(self):
         self.assertEqual(self.p1.authors_summary, 'Alice Smith')
         self.assertEqual(self.p2.authors_summary, 'Bob Martin, Carol White +1 author')

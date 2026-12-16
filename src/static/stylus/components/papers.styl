@@ -24,6 +24,9 @@
         transform translateY(-3px)
         box-shadow 0 8px 20px rgba(27, 47, 64, 0.12)
 
+    &:has(.paper-benchmarks-dropdown[open])
+        z-index 10
+
 .paper-card-main
     display flex
     gap 16px
@@ -118,6 +121,58 @@
     gap 8px
     margin-left auto
 
+.paper-benchmarks-dropdown
+    position relative
+
+    > summary
+        list-style none
+        cursor pointer
+        user-select none
+
+        &::-webkit-details-marker
+            display none
+
+    &[open] .paper-benchmarks-chevron
+        transform rotate(180deg)
+
+.paper-benchmarks-chevron
+    margin-left 2px
+    font-size 11px
+    transition transform 150ms ease
+
+.paper-benchmarks-menu
+    position absolute
+    right 0
+    bottom calc(100% + 6px)
+    z-index 20
+    display flex
+    flex-direction column
+    min-width 220px
+    max-width 320px
+    max-height 240px
+    overflow-y auto
+    padding 6px
+    background-color #fff
+    border 1px solid #d9e1e8
+    border-radius 8px
+    box-shadow 0 8px 24px rgba(27, 47, 64, 0.16)
+
+.paper-benchmarks-item
+    display block
+    padding 7px 10px
+    border-radius 6px
+    color $cb-navy-900
+    font-size 13px
+    line-height 1.35
+    text-decoration none
+    overflow hidden
+    text-overflow ellipsis
+    white-space nowrap
+
+    &:hover
+        background-color $cb-blue-50
+        color $cb-blue-700
+
 // Filter inputs inside the /papers/ filter panel
 .papers-min-citations
     display flex
@@ -147,4 +202,67 @@
     strong
         color $cb-navy-900
         font-weight 600
+
+// Linked paper button/dropdown on competition detail header (matches stat buttons above it)
+.comp-paper-stat-button
+    > .label > .icon
+        margin 0 !important
+
+.comp-papers-dropdown
+    display inline-flex !important
+    align-items center
+    justify-content center
+    gap 4px
+
+    > .dropdown.icon
+        margin 0 !important
+
+    > .menu
+        left auto !important
+        right 0 !important
+        top calc(100% + 4px) !important
+        min-width 240px
+        max-width 360px
+        max-height 260px
+        overflow-y auto
+
+        > .item
+            overflow hidden
+            text-overflow ellipsis
+            white-space nowrap
+            font-size 13px !important
+            font-weight 400 !important
+            text-transform none !important
+            text-align left !important
+
+// Linked papers picker in competition editor
+.comp-editor-papers-list
+    margin-bottom 10px !important
+    background #fff !important
+    box-shadow none !important
+
+    .ui.labels
+        margin 0
+
+        .ui.label
+            display inline-flex
+            align-items center
+            gap 6px
+            margin-bottom 4px
+            max-width 100%
+
+            .delete.icon
+                flex none
+                margin 0 !important
+
+.comp-editor-paper-title
+    overflow hidden
+    text-overflow ellipsis
+    white-space nowrap
+    min-width 0
+
+.comp-editor-papers-empty
+    color #888
+    font-style italic
+    font-size 13px
 

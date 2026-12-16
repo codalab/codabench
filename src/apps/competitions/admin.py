@@ -7,6 +7,7 @@ from django.utils.translation import gettext_lazy as _
 import json
 import csv
 from django.http import HttpResponse
+from papers.models import Paper
 from profiles.models import CustomGroup, User
 from . import models
 
@@ -182,6 +183,17 @@ class QueueFilter(InputFilter):
                 return queryset.filter(queue__name=value)
 
 
+class CompetitionPaperInline(admin.TabularInline):
+    model = Paper.competitions.through
+    autocomplete_fields = ('paper',)
+    extra = 1
+    verbose_name = 'Linked paper'
+    verbose_name_plural = 'Linked papers'
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('paper')
+
+
 class CompetitionExpansion(admin.ModelAdmin):
     search_fields = ["id", "title", "docker_image", "created_by__username"]
     list_display = ["id", "title", "created_by", "published", "is_featured"]
@@ -189,6 +201,7 @@ class CompetitionExpansion(admin.ModelAdmin):
     actions = [CompetitionExport_as_json, CompetitionExport_as_csv]
     raw_id_fields = ["created_by", "collaborators", "queue"]
     filter_horizontal = ["tags"]
+    inlines = [CompetitionPaperInline]
     ordering = ('-id',)
     list_filter = [
         "published",
