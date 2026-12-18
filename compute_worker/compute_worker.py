@@ -82,7 +82,6 @@ class Settings:
 
             logger.warning(f"Failed to parse boolean from '{val}'")
             return val
-
         except Exception as e:
             logger.warning(f"Failed to parse boolean from '{val}': {e}")
             return val
@@ -413,7 +412,6 @@ def run_wrapper(run_args):
                 msg = "Submission failed. See logs for more details."
         run._update_status(SubmissionStatus.FAILED, extra_information=msg)
         raise
-
     except Exception:
         run._update_status(SubmissionStatus.FAILED, extra_information=traceback.format_exc())
         raise
@@ -499,6 +497,7 @@ def is_valid_zip(zip_path):
 
 
 def alarm_handler(signum, frame):
+    logger.warning("Execution time limit reached, terminating...")
     raise ExecutionTimeLimitExceeded
 
 
@@ -634,6 +633,40 @@ class Run:
         status_adapter = requests.adapters.HTTPAdapter(max_retries=0)
         self.status_requests_session.mount("http://", status_adapter)
         self.status_requests_session.mount("https://", status_adapter)
+
+    def cleanup_after_execution_time(self):
+        error_message = f"Execution Time Limit exceeded. Limit was {self.execution_time_limit} seconds"
+        logger.error(error_message)
+        # Prepare data to be sent to submissions api
+        execution_time_limit_exceeded_data = {
+            "type": "Execution_Time_Limit_Exceeded",
+            "error_message": error_message,
+            "is_scoring": self.is_scoring,
+        }
+
+        # Cleanup containers
+        containers_to_kill = [
+            self.ingestion_program_container_name, 
+            self.scoring_program_container_name
+        ]
+        logger.debug("Trying to kill and remove container " + str(containers_to_kill))
+
+        for container in containers_to_kill:
+            try:
+                logger.warning("removing containers")
+                client.remove_container(str(container), v=True, force=True)
+            except docker.errors.APIError as e:
+                logger.error(e)
+            except Exception as e:
+                logger.error(f"There was a problem killing {containers_to_kill}: {e}")
+                if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
+                    logger.exception(e)
+
+        # Send data to be written to ingestion/scoring std_err
+        self._update_submission(execution_time_limit_exceeded_data)
+        # Send error through web socket to the frontend
+        self._send_data_through_socket(error_message)
+        raise SubmissionException(error_message)
 
     async def watch_detailed_results(self):
         """Watches files alongside scoring + program containers, currently only used
@@ -891,7 +924,7 @@ class Run:
                                 )
                     else:
                         logger.warning("Failed. Retrying in 5 seconds...")
-                        time.sleep(5) # Wait 5 seconds before retrying
+                        time.sleep(5)  # Wait 5 seconds before retrying
         else:
             logger.info("COMPETITION_ALLOW_IMAGE_PULL is set to False, using local image if it exists")
             try:
@@ -899,7 +932,7 @@ class Run:
                     logger.warning("Image found, continuing")
                 else:
                     logger.error("Image not found, aborting")
-            except Exception as e:
+            except Exception:
                 raise DockerImagePullException(f"Pull for {image_name} failed! COMPETITION_ALLOW_IMAGE_PULL is set to False, make sure the image is available locally")
                 docker_pull_fail_data = {
                             "type": "Docker_Image_Pull_Fail",
@@ -907,7 +940,6 @@ class Run:
                             "is_scoring": self.is_scoring,
                 }
                 self._update_submission(docker_pull_fail_data)
-
 
     async def _send_data_through_socket(self, error_message):
         """
@@ -1132,7 +1164,8 @@ class Run:
                     websockets.connect(websocket_url), timeout=10.0
                 )
                 logger.debug(f"connected to {websocket_url} for container {str(container.get('Id'))}")
-
+            except ExecutionTimeLimitExceeded:
+                self.cleanup_after_execution_time()
             except Exception as e:
                 logger.error(
                     f"There was an error trying to connect to the websocket on the codabench instance: {e}"
@@ -1171,6 +1204,8 @@ class Run:
                                     await websocket.send(
                                         json.dumps({"kind": kind, "message": log[0].decode()})
                                     )
+                            except ExecutionTimeLimitExceeded:
+                                self.cleanup_after_execution_time()
                             except Exception as e:
                                 logger.error(e)
 
@@ -1184,11 +1219,15 @@ class Run:
                                     await websocket.send(
                                         json.dumps({"kind": kind, "message": log[1].decode()})
                                     )
+                            except ExecutionTimeLimitExceeded:
+                                self.cleanup_after_execution_time()
                             except Exception as e:
                                 logger.error(e)
 
         except (docker.errors.NotFound, docker.errors.APIError) as e:
             logger.error(e)
+        except ExecutionTimeLimitExceeded:
+            self.cleanup_after_execution_time()
         except Exception as e:
             logger.error(
                 f"There was an error while starting the container and getting the logs: {e}"
@@ -1210,6 +1249,8 @@ class Run:
                     try:
                         await websocket.close()
                         await websocket.wait_closed()
+                    except ExecutionTimeLimitExceeded:
+                        self.cleanup_after_execution_time()
                     except Exception as e:
                         logger.error(e)
             client.remove_container(container, v=True, force=True)
@@ -1228,6 +1269,8 @@ class Run:
             try:
                 # Last chance of removing container
                 client.remove_container(container.get("Id"), v=True, force=True)
+            except ExecutionTimeLimitExceeded:
+                self.cleanup_after_execution_time()
             except Exception:
                 pass
 
@@ -1381,6 +1424,8 @@ class Run:
         # This runs the container engine command and asynchronously passes data back via websocket
         try:
             return await self._run_container_engine_cmd(container, kind=kind)
+        except ExecutionTimeLimitExceeded:
+            self.cleanup_after_execution_time()
         except Exception as e:
             logger.exception("Program directory execution failed")
             raise SubmissionException(str(e))
@@ -1594,46 +1639,17 @@ class Run:
         gathered_tasks = asyncio.gather(*tasks, return_exceptions=True)
 
         task_results = []  # will store results/exceptions from gather
-        signal.signal(signal.SIGALRM, alarm_handler)
-        signal.alarm(self.execution_time_limit)
-
         try:
+            # Stops the execution if the time limit is reached. It's important to include an except ExecutionTimeLimitExceeded 
+            # during the submission execution before except Exception (if that is used) otherwise the time limit is not enforced
+            signal.signal(signal.SIGALRM, alarm_handler)
+            signal.alarm(self.execution_time_limit)
             # run tasks
             # keep what gather returned so we can detect async errors later
             task_results = loop.run_until_complete(gathered_tasks) or []
 
         except ExecutionTimeLimitExceeded:
-            error_message = f"Execution Time Limit exceeded. Limit was {self.execution_time_limit} seconds"
-            logger.error(error_message)
-            # Prepare data to be sent to submissions api
-            execution_time_limit_exceeded_data = {
-                "type": "Execution_Time_Limit_Exceeded",
-                "error_message": error_message,
-                "is_scoring": self.is_scoring,
-            }
-
-            # Cleanup containers
-            containers_to_kill = [
-                self.ingestion_program_container_name, 
-                self.scoring_program_container_name
-            ]
-            logger.debug("Trying to kill and remove container " + str(containers_to_kill))
-
-            for container in containers_to_kill:
-                try:
-                    client.remove_container(str(container), v=True, force=True)
-                except docker.errors.APIError as e:
-                    logger.error(e)
-                except Exception as e:
-                    logger.error(f"There was a problem killing {containers_to_kill}: {e}")
-                    if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
-                        logger.exception(e)
-
-            # Send data to be written to ingestion/scoring std_err
-            self._update_submission(execution_time_limit_exceeded_data)
-            # Send error through web socket to the frontend
-            asyncio.run(self._send_data_through_socket(error_message))
-            raise SubmissionException(error_message)
+            self.cleanup_after_execution_time()
 
         finally:
             signal.alarm(0)
@@ -1646,8 +1662,8 @@ class Run:
             if pending:
                 try:
                     loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.error(f"There was an error {e}")
 
             # Close loop
             asyncio.set_event_loop(None)
@@ -1696,7 +1712,6 @@ class Run:
                             logger.info(f"[{key}]\n{value['data']}")
                             self._put_file(value["location"], raw_data=value["data"])
 
-
                 # set logs of this kind to None, since we handled them already
                 logger.info("Program finished")
         signal.alarm(0)
@@ -1726,7 +1741,7 @@ class Run:
                     extra_information=f"program_rc={program_rc}, async={task_results}",
                 )
                 # Raise so upstream marks failed immediately
-                raise SubmissionException("Child task failed or non-zero return code")
+                raise SubmissionException(f"Child task failed or non-zero return code {task_results}")
 
             # FINISHED is sent by run_wrapper once scores and output are uploaded.
         # For a prediction run, SCORING is sent by run_wrapper once the

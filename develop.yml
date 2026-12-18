@@ -1,6 +1,7 @@
 services:
   django:
     platform: ${PLATFORM}
+    command: ["python manage.py migrate --no-input && python manage.py collectstatic --no-input && cd /app/src && watchmedo auto-restart -p '*.py' --recursive -- python3 ./gunicorn_run.py"]
     build: 
       context: .
       dockerfile: packaging/container/Containerfile.develop
@@ -25,6 +26,7 @@ services:
   compute_worker:
     platform: ${PLATFORM}
     image: compute_worker_dev
+    command: ["watchmedo auto-restart -p '*.py' --recursive -- celery -A compute_worker worker -l info -Q compute-worker -n compute-worker@$HOSTNAME --concurrency=1"]
     build:
       context: .
       dockerfile: packaging/container/Containerfile.compute_worker
