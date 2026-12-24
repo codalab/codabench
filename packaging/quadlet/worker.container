@@ -1,0 +1,21 @@
+# compute_worker.container
+[Container]
+ContainerName=compute_worker
+DropCapability=all
+EnvironmentFile=%h/worker/.env
+HostName=%H
+Image=docker.io/codalab/codabench-compute-worker:latest
+PodmanArgs=--log-opt 'max-size=50m' --log-opt 'max-file=3'
+SecurityLabelDisable=true
+UserNS=keep-id
+User=%u
+Volume=/run/user/%U/podman/podman.sock:/run/user/1000/podman/podman.sock:U
+Volume=%h/worker/codabench:/codabench:z,U
+AutoUpdate=registry
+
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

@@ -17,6 +17,7 @@ import uuid
 import requests
 import websockets
 import yaml
+import podman
 import docker
 import logging
 import sys  # This is only needed for the pytests to pass
@@ -115,9 +116,10 @@ class Settings:
 
     CONTAINER_SOCKET = get("CONTAINER_SOCKET", DEFAULT_SOCKETS.get(CONTAINER_ENGINE_EXECUTABLE))
 
-    COMPETITION_CONTAINER_NETWORK_DISABLED = to_bool(get("COMPETITION_CONTAINER_NETWORK_DISABLED", "False"))
+    COMPETITION_CONTAINER_NETWORK_MODE = get("COMPETITION_CONTAINER_NETWORK_MODE", "bridge").lower()
     COMPETITION_CONTAINER_HTTP_PROXY = get("COMPETITION_CONTAINER_HTTP_PROXY", "")
     COMPETITION_CONTAINER_HTTPS_PROXY = get("COMPETITION_CONTAINER_HTTPS_PROXY", "")
+    COMPETITION_CONTAINER_USERNS_MODE = get("COMPETITION_CONTAINER_USERNS_MODE", "")
 
     COMPUTE_WORKER_NO_CLEANUP = to_bool(get("COMPUTE_WORKER_NO_CLEANUP", "False"))
 
@@ -129,7 +131,6 @@ class Settings:
 
     COMPUTE_WORKER_DISABLE_LOG_UPLOAD = to_bool(get("COMPUTE_WORKER_DISABLE_LOG_UPLOAD", "False"))
     COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD = to_bool(get("COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD", "False"))
-
 
 
 # -----------------------------------------------
@@ -180,7 +181,7 @@ configure_logging(
 logger.info(
     f"Using {Settings.CONTAINER_ENGINE_EXECUTABLE} "
     f"{'with GPU capabilities: ' + Settings.GPU_DEVICE if Settings.USE_GPU else 'without GPU capabilities'}. "
-    f"Network disabled for the competition container is set to {Settings.COMPETITION_CONTAINER_NETWORK_DISABLED}"
+    f"Network Mode for the competition container is set to {Settings.COMPETITION_CONTAINER_NETWORK_MODE}"
 )
 if Settings.COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD:
     logger.warning("COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD is set to True, setting COMPUTE_WORKER_NO_CLEANUP to True")
@@ -189,10 +190,14 @@ if Settings.COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD:
 
 # Intializing client
 # NOTE: CONTAINER_SOCKET is set in Settings based on CONTAINER_ENGINE_EXECUTABLE which must has either podman or docker
-client = docker.APIClient(
-    base_url=Settings.CONTAINER_SOCKET,
-    version="auto",
-)
+if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
+    client = docker.DockerClient(
+        base_url=Settings.CONTAINER_SOCKET
+    )
+else:
+    client = podman.PodmanClient(
+        base_url=Settings.CONTAINER_SOCKET
+    )
 
 
 # -----------------------------------------------
@@ -546,7 +551,7 @@ class Run:
                 logger.warning("Folder already exists. This might be a re-run. Deleting content so that we can continue...")
                 shutil.rmtree(folder_to_delete)
                 os.mkdir(self.submission_run_directory + task_type, mode=0o700)
-        except Exception as e:
+        except OSError as e:
             logger.error(e)
 
         self.root_dir = self.submission_run_directory + task_type
@@ -775,7 +780,7 @@ class Run:
                     }
                 )
             )
-        except Exception as e:
+        except websockets.exceptions.WebSocketException as e:
             logger.exception(e)
             return
 
@@ -783,7 +788,7 @@ class Run:
             if websocket is not None:
                 try:
                     await websocket.close()
-                except Exception as e:
+                except websockets.exceptions.WebSocketException as e:
                     logger.exception(e)
 
     def _get_stdout_stderr_file_names(self, run_args):
@@ -852,20 +857,18 @@ class Run:
                 raise
 
     def _get_container_image(self, image_name):
-        logger.info("Running pull for image: {}".format(image_name))
+        logger.info(f"Running pull for image: {image_name}")
         retries, max_retries = (0, 3)
         if Settings.COMPETITION_ALLOW_IMAGE_PULL:
             while retries < max_retries:
                 try:
-                    with Progress() as progress:
-                        resp = client.pull(image_name, stream=True, decode=True)
-                        for line in resp:
-                            if isinstance(line, dict) and line.get("error"):
-                                raise DockerImagePullException(line["error"])
-                            show_progress(line, progress)
-                        break  # Break if the loop is successful to exit "with Progress() as progress"
-
-                except (docker.errors.APIError, Exception) as pull_error:
+                    client.images.pull(image_name)
+                    # break if the pull is sucessfull, otherwise we get stuck here
+                    break
+                except (
+                    podman.errors.APIError,
+                    docker.errors.APIError
+                ) as pull_error:
                     retries += 1
                     if retries >= max_retries:
                         logger.error(
@@ -895,11 +898,16 @@ class Run:
         else:
             logger.info("COMPETITION_ALLOW_IMAGE_PULL is set to False, using local image if it exists")
             try:
-                if client.inspect_image(image_name):
+                if client.images.get(image_name):
                     logger.warning("Image found, continuing")
                 else:
                     logger.error("Image not found, aborting")
-            except Exception as e:
+            except (
+                podman.errors.APIError,
+                docker.errors.APIErrors,
+                podman.errors.ImageNotFound,
+                docker.errors.ImageNotFound
+            ) as e:
                 raise DockerImagePullException(f"Pull for {image_name} failed! COMPETITION_ALLOW_IMAGE_PULL is set to False, make sure the image is available locally")
                 docker_pull_fail_data = {
                             "type": "Docker_Image_Pull_Fail",
@@ -945,7 +953,7 @@ class Run:
             logger.error("Error sending failed through websocket")
             try:
                 await websocket.close()
-            except Exception as e:
+            except websocket_errors as e:
                 logger.error(e)
         else:
             # no error in websocket message sending
@@ -1017,9 +1025,10 @@ class Run:
         Helper to create and configure a container for ingestion, scoring, or submission.
         Returns the container object.
         """
-
+        # This is necessary for podman to function
+        command = command.split()
         logger.info(
-            "Creating Container with: "
+            "Creating Container with: \n"
             f"Container Name: {container_name} \n"
             f"Command: {command} \n"
             "Volumes config:"
@@ -1042,62 +1051,67 @@ class Run:
             "SETUID",
             "SYS_CHROOT",
         ]
+        environment_list = [
+            "PYTHONUNBUFFERED=1",
+            "http_proxy=" + Settings.COMPETITION_CONTAINER_HTTP_PROXY,
+            "https_proxy=" + Settings.COMPETITION_CONTAINER_HTTPS_PROXY,
+        ]
 
         # Configure whether or not we use the GPU. Also setting auto_remove to False because removing too fast 
         # can bug out the worker (can't get the logs fast enough)
-        if Settings.CONTAINER_ENGINE_EXECUTABLE == Settings.DOCKER:
+        if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
             security_options = ["no-new-privileges"]
+            user_namespace = "host"
         else:
             security_options = ["label=disable"]
+            user_namespace = "keep-id"
+            user = os.getlogin()
 
         # Setting the device ID like this allows users to specify which gpu to use in the .env file, with all being the default if no value is given
+        # COMPETITION_CONTAINER_NETWORK_DISABLED: Disable or not the competition container access to Internet (False by default)
+        # HTTP and HTTPS proxy for the competition container if needed
         device_id = [Settings.GPU_DEVICE]
+
+        container_creation_args = {
+            'image': self.container_image,
+            'name': container_name,
+            'auto_remove': False,
+            'cap_drop': cap_drop_list,
+            'userns_mode': user_namespace,
+            'security_opt': security_options,
+            'detach': False,
+            'volumes': volumes_config,
+            'command': command,
+            'working_dir': "/app/program",
+            'environment': environment_list,
+            'network_mode': Settings.COMPETITION_CONTAINER_NETWORK_MODE,
+        }
+        if Settings.CONTAINER_ENGINE_EXECUTABLE == 'podman':
+            container_creation_args['user'] = user
+
         if Settings.USE_GPU:
             logger.info("Running the container with GPU capabilities")
-            host_config = client.create_host_config(
-                auto_remove=False,
-                cap_drop=cap_drop_list,
-                binds=volumes_config,
-                userns_mode="host",
-                security_opt=security_options,
-                device_requests=[
+            if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
+                container_creation_args['device_requests'] = [
                     {
                         "Driver": "cdi",
                         "DeviceIDs": device_id,
-                    },
-                ],
-            )
-        else:
-            host_config = client.create_host_config(
-                auto_remove=False,
-                cap_drop=cap_drop_list,
-                binds=volumes_config,
-                userns_mode="host",
-                security_opt=security_options,
-            )
+                    }
+                ]
+            else:
+                container_creation_args['devices'] = [device_id]
 
         # Creating container
-        # COMPETITION_CONTAINER_NETWORK_DISABLED: Disable or not the competition container access to Internet (False by default)
-        # HTTP and HTTPS proxy for the competition container if needed
         try:
-            container = client.create_container(
-                self.container_image,
-                name=container_name,
-                host_config=host_config,
-                detach=False,
-                volumes=volumes_host,
-                command=command,
-                working_dir="/app/program",
-                environment=[
-                    "PYTHONUNBUFFERED=1",
-                    "http_proxy=" + Settings.COMPETITION_CONTAINER_HTTP_PROXY,
-                    "https_proxy=" + Settings.COMPETITION_CONTAINER_HTTPS_PROXY,
-                ],
-                network_disabled=Settings.COMPETITION_CONTAINER_NETWORK_DISABLED,
-            )
+            container = client.containers.create(**container_creation_args)
 
             logger.debug("Created container: " + str(container))
-        except Exception as e:
+        except (
+            podman.errors.ImageNotFound,
+            docker.errors.ImageNotFound,
+            podman.errors.APIError,
+            docker.errors.APIError
+        ) as e:
             logger.error(f"Error {e}")
             raise SubmissionException(str(e))
 
@@ -1127,13 +1141,13 @@ class Run:
         if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
             try:
                 websocket_url = f"{self.websocket_url}?kind={kind}"
-                logger.debug(f"Connecting to {websocket_url} for container {str(container.get('Id'))}")
+                logger.debug(f"Connecting to {websocket_url} for container {str(container.id)}")
                 websocket = await asyncio.wait_for(
                     websockets.connect(websocket_url), timeout=10.0
                 )
-                logger.debug(f"connected to {websocket_url} for container {str(container.get('Id'))}")
+                logger.debug(f"connected to {websocket_url} for container {str(container.id)}")
 
-            except Exception as e:
+            except websockets.exceptions.WebSocketException as e:
                 logger.error(
                     f"There was an error trying to connect to the websocket on the codabench instance: {e}"
                 )
@@ -1145,50 +1159,64 @@ class Run:
 
         # Stream the logs of competition container while also sending them to the codabench instance
         try:
-            logger.debug("Starting container " + container.get("Id"))
-            client.start(container=container.get("Id"))
+            logger.debug("Starting container " + str(container.id))
+            container.start()
             logger.debug(
-                "Attaching to started container to get the logs :" + container.get("Id")
+                "Attaching to started container to get the logs :" + str(container.id)
             )
-            container_LogsDemux = client.attach(
-                container, demux=True, stream=True, logs=True
-            )
+            container_LogsDemux = [client.containers.get(container.name).logs(stdout=True, stderr=True, stream=True, follow=True)]
 
             # If we enter the for loop after the container exited, the program will get stuck
             # Do not send the real time logs if they are not wanted (Silent Compute Worker)
-            if client.inspect_container(container)["State"]["Status"].lower() == "running":
+            if client.containers.get(container.name).status == "running":
                 logger.debug(
-                    "Show the logs and stream them to codabench " + container.get("Id")
+                    "Show the logs and stream them to codabench " + container.id
                 )
-                for log in container_LogsDemux:
-                    # Output
-                    if log[0] is not None:
-                        stdout_chunks.append(log[0])
-                        logger.info(log[0].decode())
-                        if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
-                            try:
-                                if websocket is not None:
-                                    await websocket.send(
-                                        json.dumps({"kind": kind, "message": log[0].decode()})
-                                    )
-                            except Exception as e:
-                                logger.error(e)
+                try:
+                    if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
+                        while True:
+                            # Output
+                            if next(container_LogsDemux[0]) is not None:
+                                stdout_chunks.append(next(container_LogsDemux[0]).decode())
+                                logger.info(next(container_LogsDemux[0]).decode())
+                                if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
+                                    try:
+                                        if websocket is not None:
+                                            await websocket.send(
+                                                json.dumps({"kind": kind, "message": next(container_LogsDemux[0]).decode()})
+                                            )
+                                    except StopIteration:
+                                        pass
+                                    except Exception as e:
+                                        logger.error(e)
+                    else:
+                        if container_LogsDemux[0] is not None:
+                            for log in container_LogsDemux[0]:
+                                stdout_chunks.append(log.decode())
+                                logger.info(log.decode())
+                                if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
+                                    try:
+                                        if websocket is not None:
+                                            await websocket.send(
+                                                json.dumps({"kind": kind, "message": log.decode()})
+                                            )
+                                    except Exception as e:
+                                        logger.error(e)
+                except StopIteration:
+                    logger.info("Finished streaming logs from container")
+                except Exception:
+                    logger.exception(Exception)
 
-                    # Errors
-                    elif log[1] is not None:
-                        stderr_chunks.append(log[1])
-                        logger.error(log[1].decode())
-                        if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
-                            try:
-                                if websocket is not None:
-                                    await websocket.send(
-                                        json.dumps({"kind": kind, "message": log[1].decode()})
-                                    )
-                            except Exception as e:
-                                logger.error(e)
-
-        except (docker.errors.NotFound, docker.errors.APIError) as e:
+        except (
+            podman.errors.NotFound,
+            docker.errors.NotFound,
+            podman.errors.APIError,
+            docker.errors.APIError,
+            podman.errors.NotImplementedError
+        ) as e:
             logger.error(e)
+        except StopIteration:
+            pass
         except Exception as e:
             logger.error(
                 f"There was an error while starting the container and getting the logs: {e}"
@@ -1199,8 +1227,29 @@ class Run:
         # Get the return code of the competition container once done
         try:
             # Gets the logs of the container, sperating stdout and stderr (first and second position) thanks for demux=True
-            return_Code = client.wait(container)
-            logs_Unified = (b"".join(stdout_chunks), b"".join(stderr_chunks))
+            # To store on-going logs and avoid empty logs returning to the platform
+            # Make sure these are empty since we are appending again later on
+            stdout_chunks = []
+            stderr_chunks = []
+            # The Docker and Podman libraries do not return the same type of object
+            if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
+                return_Code = client.containers.get(container.name).wait()
+            else:
+                return_Code = {"StatusCode": client.containers.get(container.name).wait()}
+
+            # Get the logs again after the container has finished processing the submission
+            container_LogsDemux = [
+                client.containers.get(container.name).logs(stdout=True, stderr=False, tail='all'),
+                client.containers.get(container.name).logs(stdout=False, stderr=True, tail='all')
+            ]
+            if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
+                logs_Unified = (container_LogsDemux[0], container_LogsDemux[1])
+            else:
+                for log in container_LogsDemux[0]:
+                    stdout_chunks.append(log)
+                for log in container_LogsDemux[1]:
+                    stderr_chunks.append(log)
+                logs_Unified = (b''.join(stdout_chunks), b''.join(stderr_chunks))
 
             if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
                 logger.debug(
@@ -1210,16 +1259,16 @@ class Run:
                     try:
                         await websocket.close()
                         await websocket.wait_closed()
-                    except Exception as e:
+                    except websockets.exceptions.WebSocketException as e:
                         logger.error(e)
-            client.remove_container(container, v=True, force=True)
+            client.containers.get(container.name).remove(v=True, force=True)
 
-            logger.debug(f"Container {container.get('Id')} exited with status code : {str(return_Code['StatusCode'])}")
+            logger.debug(f"Container {container.id} exited with status code : {str(return_Code['StatusCode'])}")
 
         except (
             requests.exceptions.ReadTimeout,
+            podman.errors.APIError,
             docker.errors.APIError,
-            Exception,
         ) as e:
             logger.error(e)
             return_Code = {"StatusCode": 1}
@@ -1227,8 +1276,11 @@ class Run:
         finally:
             try:
                 # Last chance of removing container
-                client.remove_container(container.get("Id"), v=True, force=True)
-            except Exception:
+                container.remove(v=True, force=True)
+            except (
+                podman.errors.APIError,
+                docker.errors.APIError
+            ):
                 pass
 
         self.logs[kind] = {
@@ -1262,15 +1314,14 @@ class Run:
         # Take our list of paths and smash 'em together
         path = os.path.join(*paths)
 
+        # Create if necessary
+        os.makedirs(path, exist_ok=True)
         # pull front of path, which points to the location inside the container
         path = path[len(Settings.BASE_DIR):]
 
         # add host to front, so when we run commands in the container on the host they
         # can be seen properly
         path = os.path.join(Settings.HOST_DIRECTORY, path)
-
-        # Create if necessary
-        os.makedirs(path, exist_ok=True)
 
         return path
 
@@ -1330,36 +1381,45 @@ class Run:
             self._get_host_path(self.data_dir),
             self._get_host_path(self.root_dir, "submission")
         ]
+        read_only = "ro"
+        read_write = "rw"
+        # Empty since docker does not support those options
+        se_linux_shared = ""
+        user_mount = ""
+        if Settings.CONTAINER_ENGINE_EXECUTABLE.lower() == 'podman':
+            user_mount = "U"
+            se_linux_shared = "z"
+        # Extended_mode is for podman since docker does not support it ()
         volumes_config = {
-            volumes_host[0]: {"bind": "/app/program", "mode": "z"},
-            volumes_host[1]: {"bind": "/app/output", "mode": "z"},
-            volumes_host[2]: {"bind": "/app/data", "mode": "ro"},
-            volumes_host[3]: {"bind": "/app/ingested_program", "mode": "ro"},
+            volumes_host[0]: {"bind": "/app/program", "mode": read_write, "extended_mode": [se_linux_shared, user_mount]},
+            volumes_host[1]: {"bind": "/app/output", "mode": read_write, "extended_mode": [se_linux_shared, user_mount]},
+            volumes_host[2]: {"bind": "/app/data", "mode": read_only, "extended_mode": [se_linux_shared, user_mount]},
+            volumes_host[3]: {"bind": "/app/ingested_program", "mode": read_only, "extended_mode": [se_linux_shared, user_mount]},
         }
 
         # During Scoring: Add `shared` and `/app/input` to volumes_host and update volumes_config
         if kind == ProgramKind.SCORING_PROGRAM:
             # For scoring program, we want to have a shared directory just in case we have an ingestion program.
             volumes_host.extend([self._get_host_path(self.root_dir, "shared")])
-            volumes_config.update({volumes_host[-1]: {"bind": "/app/shared"}})
+            volumes_config.update({volumes_host[-1]: {"bind": "/app/shared", "mode": read_write, "extended_mode": [se_linux_shared, user_mount]}})
 
             # Input dir for scoring program
             volumes_host.extend([self._get_host_path(self.input_dir)])
-            volumes_config.update({volumes_host[-1]: {"bind": "/app/input"}})
+            volumes_config.update({volumes_host[-1]: {"bind": "/app/input", "mode": read_write, "extended_mode": [se_linux_shared, user_mount]}})
 
             # Reference data, only for the scoring phase.
             volumes_host.extend([self._get_host_path(self.reference_dir)])
-            volumes_config.update({volumes_host[-1]: {"bind": "/app/reference", "mode": "ro"}})
+            volumes_config.update({volumes_host[-1]: {"bind": "/app/reference", "mode": read_only, "extended_mode": [se_linux_shared, user_mount]}})
 
         # During Ingestion: Add `/app/input_data` to volumes_host and update volumes_config
         if kind == ProgramKind.INGESTION_PROGRAM:
             # Model cache, instead of having to download it every time
             volumes_host.extend([self._get_host_path(self.model_cache_dir)])
-            volumes_config.update({volumes_host[-1]: {"bind": "/app/model_cache"}})
+            volumes_config.update({volumes_host[-1]: {"bind": "/app/model_cache", "mode": read_write, "extended_mode": [se_linux_shared, user_mount]}})
             # NOTE: self.input_data is valid when running an ingestion program and competition task has input data
             if self.input_data:
                 volumes_host.extend([self._get_host_path(self.root_dir, "input_data")])
-                volumes_config.update({volumes_host[-1]: {"bind": "/app/input_data"}})
+                volumes_config.update({volumes_host[-1]: {"bind": "/app/input_data", "mode": read_write, "extended_mode": [se_linux_shared, user_mount]}})
 
         # Handle Legacy competitions by replacing anything in the run command
         command = replace_legacy_metadata_command(
@@ -1387,7 +1447,7 @@ class Run:
 
     def _put_dir(self, url, directory):
         """Zip the directory and send it to the given URL using _put_file."""
-        logger.info("Putting dir %s in %s" % (directory, url))
+        logger.info(f"Putting dir {directory} in {url}")
         retries, max_retries = (0, 3)
         while retries < max_retries:
             # Zip the directory
@@ -1422,11 +1482,11 @@ class Run:
         if content_type:
             headers["Content-Type"] = content_type
         if file:
-            logger.info("Putting file %s in %s" % (file, url))
+            logger.info(f"Putting file {file} in {url}")
             data = open(file, "rb")
             headers["Content-Length"] = str(os.path.getsize(file))
         elif raw_data is not None:
-            logger.info("Putting raw data %s in %s" % (raw_data, url))
+            logger.info(f"Putting raw data {raw_data} in {url}")
             data = raw_data
         else:
             raise SubmissionException(
@@ -1473,7 +1533,11 @@ class Run:
         try:
             shutil.copytree(submission_directory, ingestion_res_directory, dirs_exist_ok=True)
             logger.info("Copied submission files to input/res successfully")
-        except Exception as e:
+        except (
+            shutil.SpecialFileError,
+            shutil.Error,
+            FileExistsError,
+        ) as e:
             logger.error(f"Failed to copy submission to input/res: {e}")
 
     def prepare(self):
@@ -1515,7 +1579,11 @@ class Run:
                     submission_run_directory_scoring = self.submission_run_directory + "scoring_program/submission/"
                     try:
                         shutil.copytree(submission_run_directory_ingestion, submission_run_directory_scoring, dirs_exist_ok=True)
-                    except Exception as e:
+                    except (
+                        shutil.SpecialFileError,
+                        shutil.Error,
+                        FileExistsError,
+                    ) as e:
                         logger.error(e)
                         raise SubmissionException("Can't copy file. Make sure the folder exists and that you are using only one compute worker")
                 else:
@@ -1590,7 +1658,6 @@ class Run:
                 self._run_program_directory(kind=ProgramKind.INGESTION_PROGRAM, program_dir=ingestion_program_dir),
             ])
 
-        logger.info(tasks)
         gathered_tasks = asyncio.gather(*tasks, return_exceptions=True)
 
         task_results = []  # will store results/exceptions from gather
@@ -1621,10 +1688,13 @@ class Run:
 
             for container in containers_to_kill:
                 try:
-                    client.remove_container(str(container), v=True, force=True)
-                except docker.errors.APIError as e:
-                    logger.error(e)
-                except Exception as e:
+                    client.containers.get(container.name).remove(v=True, force=True)
+                except (
+                    podman.errors.APIError,
+                    docker.errors.APIError,
+                    docker.errors.NotFound,
+                    podman.errors.NotFound
+                ) as e:
                     logger.error(f"There was a problem killing {containers_to_kill}: {e}")
                     if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
                         logger.exception(e)
@@ -1647,7 +1717,7 @@ class Run:
                 try:
                     loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
                 except Exception:
-                    pass
+                    logger.error(Exception)
 
             # Close loop
             asyncio.set_event_loop(None)
@@ -1671,11 +1741,11 @@ class Run:
                     else:
                         containers_to_kill = self.scoring_program_container_name
                     try:
-                        client.kill(containers_to_kill)
-                        client.remove_container(containers_to_kill, v=True, force=True)
-                    except docker.errors.APIError as e:
-                        logger.error(e)
-                    except Exception as e:
+                        containers_to_kill.remove(v=True, force=True)
+                    except (
+                        podman.errors.APIError,
+                        docker.errors.APIError
+                    ) as e:
                         logger.error(
                             f"There was a problem killing {containers_to_kill}: {e}"
                         )
@@ -1897,7 +1967,11 @@ class Run:
         try:
             with open(metadata_path, "w") as f:
                 f.write(yaml.dump(prog_status, default_flow_style=False))
-        except Exception as e:
+        except (
+            OSError,
+            FileExistsError,
+            ValueError,
+        ) as e:
             logger.error(e)
             raise SubmissionException("Failed to write metadata file.")
 
