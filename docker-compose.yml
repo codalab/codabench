@@ -225,15 +225,14 @@ services:
           memory: 15GB
 
   compute_worker:
-    command: ["celery -A compute_worker worker -l info -Q compute-worker -n compute-worker@%n"]
     working_dir: /app
     container_name: compute_worker
     image: codalab/codabench-compute-worker:latest
+    user: root
     depends_on:
       - django
       - rabbit
     volumes:
-      - ./compute_worker:/app
       - ${HOST_DIRECTORY:-/tmp/codabench}:/codabench
       # Actual connection back to docker parent to run things
       - /var/run/docker.sock:/var/run/docker.sock

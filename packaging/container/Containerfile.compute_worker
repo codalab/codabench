@@ -1,25 +1,40 @@
 FROM almalinux:10-minimal AS builder
 
-RUN microdnf update -y --nodocs && microdnf install -y tar gzip &&  microdnf clean all
+RUN microdnf update -y --nodocs && microdnf install -y shadow-utils tar gzip && useradd -s /bin/bash -U  worker && microdnf remove -y shadow-utils && microdnf clean all
 
-FROM scratch
+FROM builder AS configuration
 
 COPY --from=builder / /
 
-# This makes output not buffer and return immediately, nice for seeing results in stdout
-ENV PYTHONUNBUFFERED=1
+COPY compute_worker/pyproject.toml compute_worker/uv.lock compute_worker/celery_config.py compute_worker/compute_worker.py compute_worker/submission_update.py /app/
+RUN chown -R worker:worker /app
 
-COPY compute_worker/pyproject.toml compute_worker/uv.lock compute_worker/celery_config.py compute_worker/compute_worker.py compute_worker/submission_update.py ./
-
+USER worker
+WORKDIR /app/
 # Install UV and add paths to PATH for uv and the future .venv created by uv
-RUN curl -LsSf https://astral.sh/uv/install.sh | sh && microdnf remove -y tar gzip && microdnf clean all
-ENV PATH=$PATH:/root/.local/bin
-ENV PATH=$PATH:/.venv/bin
-
+RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/app/uv" sh
+ENV UV_PYTHON_BIN_DIR=/app/uv
+ENV UV_PYTHON_INSTALL_DIR=/app/uv
+ENV PATH=$PATH:/app/uv
 
 # Install dependencies
 RUN uv sync --frozen
-COPY src/settings/logs_loguru.py /.venv/bin
+COPY src/settings/logs_loguru.py /app/.venv/bin
 
+USER root
+RUN microdnf remove -y tar gzip && microdnf clean all
+RUN chmod -R +x /app
+USER worker
+ENV PATH=$PATH:/home/worker/.local/bin
+ENV PATH=$PATH:/app/.venv/bin
+# This makes output not buffer and return immediately, nice for seeing results in stdout
+ENV PYTHONUNBUFFERED=1
+
+
+FROM configuration AS production
+
+COPY --from=configuration / /
+
+WORKDIR /app/
 ENTRYPOINT ["/bin/bash", "-c"]
 CMD ["celery -A compute_worker worker -l info -Q compute-worker -n compute-worker@$HOSTNAME --concurrency=1"]
