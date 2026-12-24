@@ -39,6 +39,7 @@ You can find these images [here](https://hub.docker.com/r/codalab/codabench-comp
                 - .env
             restart: unless-stopped
             hostname: ${HOSTNAME}
+            user: root
             logging:
                 options:
                     max-size: 50m
@@ -87,14 +88,14 @@ You can find these images [here](https://hub.docker.com/r/codalab/codabench-comp
     --env-file .env \
     --name compute_worker \
     --security-opt="label=disable" \
-    --userns host \
+    --userns keep-id \
     --restart unless-stopped \
     --log-opt max-size=50m \
     --log-opt max-file=3 \
     --hostname ${HOSTNAME} \
     --cap-drop all \
     --volume /codabench:/codabench:U,z \
-    codalab/codabench-compute-worker:latest
+    docker.io/codalab/codabench-compute-worker:latest
     ```
 
     Then run the command :
