@@ -46,6 +46,7 @@ DEFAULT_TAXONOMY = {
         "NAACL",
         "WSDM",
         "ECML PKDD",
+        "RecSys",
         "SemEval"
     ]
 }

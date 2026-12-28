@@ -22,6 +22,7 @@ CONFERENCE = {
     "NAACL": [r"\bnaacl\b"],
     "WSDM": [r"\bwsdm\b"],
     "ECML PKDD": [r"\becml\b", r"\bpkdd\b"],
+    "RecSys": [r"\brecsys\b"],
     "SemEval": [r"\bsemeval\b"],
 }
 
