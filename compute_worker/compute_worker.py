@@ -1099,7 +1099,7 @@ class Run:
                     }
                 ]
             else:
-                container_creation_args['devices'] = [device_id]
+                container_creation_args['devices'] = device_id
 
         # Creating container
         try:
