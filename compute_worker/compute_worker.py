@@ -313,6 +313,29 @@ def mask_secret(data):
         return {**data, "secret": "********"}
     return data
 
+# Defining Websocket errors so that we can re-use them easily later
+websocket_errors = (
+    socket.gaierror,
+    TimeoutError,
+    websockets.WebSocketException,
+    websockets.ConnectionClosedError,
+    ConnectionRefusedError,
+    OSError,
+    websockets.exceptions.InvalidHandshake,
+)
+
+container_errors = (
+    docker.errors.APIError,
+    docker.errors.NotFound,
+    docker.errors.ImageNotFound,
+    docker.errors.ContainerError,
+    docker.errors.DockerException,
+    podman.errors.APIError,
+    podman.errors.DockerException,
+    podman.errors.ImageNotFound,
+    podman.errors.ContainerError,
+    podman.errors.NotFound,
+)
 
 # -----------------------------------------------
 # Local setups where public S3 URLs are not directly reachable from workers
@@ -780,7 +803,7 @@ class Run:
                     }
                 )
             )
-        except websockets.exceptions.WebSocketException as e:
+        except websocket_errors as e:
             logger.exception(e)
             return
 
@@ -788,7 +811,7 @@ class Run:
             if websocket is not None:
                 try:
                     await websocket.close()
-                except websockets.exceptions.WebSocketException as e:
+                except websocket_errors as e:
                     logger.exception(e)
 
     def _get_stdout_stderr_file_names(self, run_args):
@@ -865,10 +888,7 @@ class Run:
                     client.images.pull(image_name)
                     # break if the pull is sucessfull, otherwise we get stuck here
                     break
-                except (
-                    podman.errors.APIError,
-                    docker.errors.APIError
-                ) as pull_error:
+                except container_errors as pull_error:
                     retries += 1
                     if retries >= max_retries:
                         logger.error(
@@ -902,12 +922,7 @@ class Run:
                     logger.warning("Image found, continuing")
                 else:
                     logger.error("Image not found, aborting")
-            except (
-                podman.errors.APIError,
-                docker.errors.APIErrors,
-                podman.errors.ImageNotFound,
-                docker.errors.ImageNotFound
-            ) as e:
+            except container_errors as e:
                 raise DockerImagePullException(f"Pull for {image_name} failed! COMPETITION_ALLOW_IMAGE_PULL is set to False, make sure the image is available locally")
                 docker_pull_fail_data = {
                             "type": "Docker_Image_Pull_Fail",
@@ -920,7 +935,7 @@ class Run:
     async def _send_data_through_socket(self, error_message):
         """
         This function gets an error messages and sends it through a web socket. This function is used for sending
-        - Docker image pull failure logs
+        - Docker/Podman image pull failure logs
         - Execution time limit exceeded logs
         """
         # Create a unique websocket URL for error messages
@@ -928,21 +943,12 @@ class Run:
         logger.info(f"Connecting to {websocket_url} to send error message")
 
         logger.info(f"Connecting to {websocket_url} to send docker image pull error")
-
-        # connect to web socket
-        websocket = await asyncio.wait_for(
-            websockets.connect(websocket_url), timeout=10.0
-        )
-
-        # define websocket errors
-        websocket_errors = (
-            socket.gaierror,
-            websockets.WebSocketException,
-            websockets.ConnectionClosedError,
-            ConnectionRefusedError,
-        )
-
         try:
+            # connect to web socket
+            websocket = await asyncio.wait_for(
+                websockets.connect(websocket_url), timeout=10.0
+            )
+
             # send message
             await websocket.send(
                 json.dumps({"kind": "stderr", "message": error_message})
@@ -959,10 +965,10 @@ class Run:
             # no error in websocket message sending
             logger.info("Error sent successfully through websocket")
 
-        logger.info(f"Disconnecting from websocket {websocket_url}")
+            logger.info(f"Disconnecting from websocket {websocket_url}")
 
-        # close websocket
-        await websocket.close()
+            # close websocket
+            await websocket.close()
 
     def _get_bundle(self, url, destination, cache=True):
         """Downloads zip from url and unzips into destination. If cache=True then url is hashed and checked
@@ -1106,12 +1112,7 @@ class Run:
             container = client.containers.create(**container_creation_args)
 
             logger.debug("Created container: " + str(container))
-        except (
-            podman.errors.ImageNotFound,
-            docker.errors.ImageNotFound,
-            podman.errors.APIError,
-            docker.errors.APIError
-        ) as e:
+        except container_errors as e:
             logger.error(f"Error {e}")
             raise SubmissionException(str(e))
 
@@ -1140,14 +1141,14 @@ class Run:
         # Do not create a websocket if the real time logs are not wanted (Silent Compute Worker)
         if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
             try:
-                websocket_url = f"{self.websocket_url}?kind={kind}"
+                websocket_url = f"hh{self.websocket_url}?kind={kind}"
                 logger.debug(f"Connecting to {websocket_url} for container {str(container.id)}")
                 websocket = await asyncio.wait_for(
                     websockets.connect(websocket_url), timeout=10.0
                 )
                 logger.debug(f"connected to {websocket_url} for container {str(container.id)}")
 
-            except websockets.exceptions.WebSocketException as e:
+            except websocket_errors as e:
                 logger.error(
                     f"There was an error trying to connect to the websocket on the codabench instance: {e}"
                 )
@@ -1187,7 +1188,7 @@ class Run:
                                             )
                                     except StopIteration:
                                         pass
-                                    except Exception as e:
+                                    except websocket_errors as e:
                                         logger.error(e)
                     else:
                         if container_LogsDemux[0] is not None:
@@ -1200,20 +1201,12 @@ class Run:
                                             await websocket.send(
                                                 json.dumps({"kind": kind, "message": log.decode()})
                                             )
-                                    except Exception as e:
+                                    except websocket_errors as e:
                                         logger.error(e)
                 except StopIteration:
                     logger.info("Finished streaming logs from container")
-                except Exception:
-                    logger.exception(Exception)
 
-        except (
-            podman.errors.NotFound,
-            docker.errors.NotFound,
-            podman.errors.APIError,
-            docker.errors.APIError,
-            podman.errors.NotImplementedError
-        ) as e:
+        except container_errors as e:
             logger.error(e)
         except StopIteration:
             pass
@@ -1224,6 +1217,7 @@ class Run:
             if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
                 logger.exception(e)
 
+        container_requests_errors = container_errors + (requests.exceptions.ReadTimeout,)
         # Get the return code of the competition container once done
         try:
             # Gets the logs of the container, sperating stdout and stderr (first and second position) thanks for demux=True
@@ -1259,17 +1253,13 @@ class Run:
                     try:
                         await websocket.close()
                         await websocket.wait_closed()
-                    except websockets.exceptions.WebSocketException as e:
+                    except websocket_errors as e:
                         logger.error(e)
             client.containers.get(container.name).remove(v=True, force=True)
 
             logger.debug(f"Container {container.id} exited with status code : {str(return_Code['StatusCode'])}")
 
-        except (
-            requests.exceptions.ReadTimeout,
-            podman.errors.APIError,
-            docker.errors.APIError,
-        ) as e:
+        except container_requests_errors as e:
             logger.error(e)
             return_Code = {"StatusCode": 1}
 
@@ -1277,10 +1267,7 @@ class Run:
             try:
                 # Last chance of removing container
                 container.remove(v=True, force=True)
-            except (
-                podman.errors.APIError,
-                docker.errors.APIError
-            ):
+            except container_errors:
                 pass
 
         self.logs[kind] = {
@@ -1689,12 +1676,7 @@ class Run:
             for container in containers_to_kill:
                 try:
                     client.containers.get(container.name).remove(v=True, force=True)
-                except (
-                    podman.errors.APIError,
-                    docker.errors.APIError,
-                    docker.errors.NotFound,
-                    podman.errors.NotFound
-                ) as e:
+                except container_errors as e:
                     logger.error(f"There was a problem killing {containers_to_kill}: {e}")
                     if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
                         logger.exception(e)
@@ -1742,10 +1724,7 @@ class Run:
                         containers_to_kill = self.scoring_program_container_name
                     try:
                         containers_to_kill.remove(v=True, force=True)
-                    except (
-                        podman.errors.APIError,
-                        docker.errors.APIError
-                    ) as e:
+                    except container_errors as e:
                         logger.error(
                             f"There was a problem killing {containers_to_kill}: {e}"
                         )

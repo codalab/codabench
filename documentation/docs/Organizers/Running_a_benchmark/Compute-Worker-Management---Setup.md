@@ -3,7 +3,7 @@ Compute workers are simply machines that are able to accept/send celery messages
 You can find these images [here](https://hub.docker.com/r/codalab/codabench-compute-worker/tags)
 
 ## Requirements
-=== "Docker"
+=== "Docker rootful"
     ### Docker
     Steps:
 
@@ -89,6 +89,7 @@ You can find these images [here](https://hub.docker.com/r/codalab/codabench-comp
     --name compute_worker \
     --security-opt="label=disable" \
     --userns keep-id \
+    --user $(id -un) \
     --restart unless-stopped \
     --log-opt max-size=50m \
     --log-opt max-file=3 \
