@@ -287,6 +287,7 @@ def _stub_modules():
 	rich_progress = module('rich.progress', Progress=mock.MagicMock())
 	return {
 		'docker': module('docker', APIClient=mock.MagicMock()),
+		"podman": module("podman", PodmanClient=mock.MagicMock()),
 		'websockets': module('websockets', connect=mock.MagicMock()),
 		'rich': module('rich', pretty=rich_pretty, progress=rich_progress),
 		'rich.pretty': rich_pretty,
