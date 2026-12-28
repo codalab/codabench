@@ -1141,7 +1141,7 @@ class Run:
         # Do not create a websocket if the real time logs are not wanted (Silent Compute Worker)
         if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
             try:
-                websocket_url = f"hh{self.websocket_url}?kind={kind}"
+                websocket_url = f"{self.websocket_url}?kind={kind}"
                 logger.debug(f"Connecting to {websocket_url} for container {str(container.id)}")
                 websocket = await asyncio.wait_for(
                     websockets.connect(websocket_url), timeout=10.0

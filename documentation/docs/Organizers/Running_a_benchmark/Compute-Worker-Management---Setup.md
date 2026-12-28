@@ -122,7 +122,7 @@ Make a file `.env` and put this in it:
     #######################################################################
     #                       Connection URL                                #
     #######################################################################
-    BROKER_URL=pyamqp://<login>:<password>@www.codabench.org:5672/
+    BROKER_URL=pyamqp://<>:<>@www.codabench.org:5672/<>
     # If SSL isn't enabled, then comment or remove the following line
     BROKER_USE_SSL=True
 
@@ -161,7 +161,12 @@ Make a file `.env` and put this in it:
     #######################################################################
     #                       Network                                       #
     #######################################################################
-    #COMPETITION_CONTAINER_NETWORK_DISABLED=False
+    # This is passed to the competition container and is a setting of
+    # Docker/Podman
+    # More information here :
+    # - Docker : https://docs.docker.com/engine/network/#drivers
+    # - Podman :  https://docs.docker.com/engine/network/#drivers
+    #COMPETITION_CONTAINER_NETWORK_MODE=bridge
 
     #COMPETITION_CONTAINER_HTTP_PROXY=http://example_proxy:123
     #COMPETITION_CONTAINER_HTTPS_PROXY=https://example_proxy:1233
@@ -173,7 +178,7 @@ Make a file `.env` and put this in it:
     #######################################################################
     #                       Connection URL                                #
     #######################################################################
-    BROKER_URL=pyamqp://<login>:<password>@www.codabench.org:5672/
+    BROKER_URL=pyamqp://<>:<>@www.codabench.org:5672/<>
     # If SSL isn't enabled, then comment or remove the following line
     BROKER_USE_SSL=True
 
@@ -212,7 +217,12 @@ Make a file `.env` and put this in it:
     #######################################################################
     #                       Network                                       #
     #######################################################################
-    #COMPETITION_CONTAINER_NETWORK_DISABLED=False
+    # This is passed to the competition container and is a setting of
+    # Docker/Podman
+    # More information here :
+    # - Docker : https://docs.docker.com/engine/network/#drivers
+    # - Podman :  https://docs.docker.com/engine/network/#drivers
+    #COMPETITION_CONTAINER_NETWORK_MODE=bridge
 
     #COMPETITION_CONTAINER_HTTP_PROXY=http://example_proxy:123
     #COMPETITION_CONTAINER_HTTPS_PROXY=https://example_proxy:1233
