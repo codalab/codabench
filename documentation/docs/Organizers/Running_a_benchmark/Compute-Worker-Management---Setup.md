@@ -96,6 +96,7 @@ You can find these images [here](https://hub.docker.com/r/codalab/codabench-comp
     --hostname ${HOSTNAME} \
     --cap-drop all \
     --volume /codabench:/codabench:U,z \
+    --tz Europe/Paris \
     docker.io/codalab/codabench-compute-worker:latest
     ```
 
@@ -165,7 +166,7 @@ Make a file `.env` and put this in it:
     # Docker/Podman
     # More information here :
     # - Docker : https://docs.docker.com/engine/network/#drivers
-    # - Podman :  https://docs.docker.com/engine/network/#drivers
+    # - Podman :  https://docs.podman.io/en/latest/markdown/podman-run.1.html#network-mode-net
     #COMPETITION_CONTAINER_NETWORK_MODE=bridge
 
     #COMPETITION_CONTAINER_HTTP_PROXY=http://example_proxy:123
@@ -211,6 +212,9 @@ Make a file `.env` and put this in it:
     # This option requires only having one compute worker for ingestion
     # and scoring.
     #COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD=False
+    # Permission of the model_cache folder mounted inside the container
+    # Possible options are rw (read-write) or ro (read-only)
+    #COMPETITION_CONTAINER_MODEL_CACHE_PERMISSION=ro
 
     #COMPUTE_WORKER_NO_CLEANUP=False
 

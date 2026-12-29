@@ -19,7 +19,6 @@ import websockets
 import yaml
 import podman
 import docker
-import logging
 import sys  # This is only needed for the pytests to pass
 from shutil import make_archive
 from urllib.error import HTTPError
@@ -35,14 +34,12 @@ from submission_update import (
 )
 
 from rich.pretty import pprint
-from rich.progress import Progress
 from kombu import Queue, Exchange
 from celery import Celery, shared_task, utils, signals
 from billiard.exceptions import SoftTimeLimitExceeded
 
 from logs_loguru import configure_logging, colorize_run_args
-
-logger = logging.getLogger(__name__)
+from loguru import logger
 
 sys.path.append("/app/src/settings/")
 
@@ -98,7 +95,6 @@ class Settings:
     # Constants
     DOCKER = "docker"
     PODMAN = "podman"
-    LOG_LEVEL_DEBUG = "debug"
 
     # Defaults
     DEFAULT_SOCKETS = {
@@ -120,6 +116,7 @@ class Settings:
     COMPETITION_CONTAINER_HTTP_PROXY = get("COMPETITION_CONTAINER_HTTP_PROXY", "")
     COMPETITION_CONTAINER_HTTPS_PROXY = get("COMPETITION_CONTAINER_HTTPS_PROXY", "")
     COMPETITION_CONTAINER_USERNS_MODE = get("COMPETITION_CONTAINER_USERNS_MODE", "")
+    COMPETITION_CONTAINER_MODEL_CACHE_PERMISSION = get("COMPETITION_CONTAINER_MODEL_CACHE_PERMISSION", "ro").lower()
 
     COMPUTE_WORKER_NO_CLEANUP = to_bool(get("COMPUTE_WORKER_NO_CLEANUP", "False"))
 
@@ -178,10 +175,10 @@ configure_logging(
 # -----------------------------------------------
 # Initialize Docker or Podman depending on .env
 # -----------------------------------------------
-logger.info(
-    f"Using {Settings.CONTAINER_ENGINE_EXECUTABLE} "
-    f"{'with GPU capabilities: ' + Settings.GPU_DEVICE if Settings.USE_GPU else 'without GPU capabilities'}. "
-    f"Network Mode for the competition container is set to {Settings.COMPETITION_CONTAINER_NETWORK_MODE}"
+logger.opt(colors=True).info(
+    f"Using <magenta>{Settings.CONTAINER_ENGINE_EXECUTABLE}</> "
+    f"{'<magenta>with GPU capabilities:</> ' + Settings.GPU_DEVICE if Settings.USE_GPU else '<magenta>without GPU capabilities</>'}. "
+    f"Network Mode for the competition container is set to <magenta>{Settings.COMPETITION_CONTAINER_NETWORK_MODE}</>"
 )
 if Settings.COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD:
     logger.warning("COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD is set to True, setting COMPUTE_WORKER_NO_CLEANUP to True")
@@ -198,76 +195,6 @@ else:
     client = podman.PodmanClient(
         base_url=Settings.CONTAINER_SOCKET
     )
-
-
-# -----------------------------------------------
-# Show Progress bar when downloading images
-# -----------------------------------------------
-tasks = {}
-
-
-def show_progress(line, progress):
-    try:
-        status = line.get("status") or ""
-        layer_id = line.get("id")
-        detail = line.get("progressDetail") or {}
-        current = detail.get("current")
-        total = detail.get("total")
-
-        if "Status: Image is up to date" in status:
-            logger.info(status)
-
-        if not layer_id:
-            return
-
-        completed = False
-        if status == "Download complete":
-            description = (
-                f"[blue][Download complete, waiting for extraction  {layer_id}]"
-            )
-            completed = True
-        elif status == "Downloading":
-            description = f"[bold][Downloading {layer_id}]"
-        elif status == "Pull complete":
-            description = f"[green][Extraction complete  {layer_id}]"
-            completed = True
-        elif status == "Extracting":
-            description = f"[blue][Extracting  {layer_id}]"
-
-        else:
-            # skip other statuses, but show extraction progress
-            return
-
-        task_id = line["id"]
-        if task_id not in tasks.keys():
-            if completed:
-                # some layers are really small that they download immediately without showing
-                # anything as Downloading in the stream.
-                # For that case, show a completed progress bar
-                tasks[task_id] = progress.add_task(
-                    description, total=100, completed=100
-                )
-            else:
-                tasks[task_id] = progress.add_task(
-                    description, total=total
-                )
-        else:
-            if completed:
-                # due to the stream, the Download complete output can happen before the Downloading
-                # bar outputs the 100%. So when we detect that the download is in fact complete,
-                # update the progress bar to show 100%
-                progress.update(
-                    tasks[task_id], description=description, total=100, completed=100
-                )
-            else:
-                progress.update(
-                    tasks[task_id],
-                    completed=current,
-                    total=total,
-                )
-    except Exception as e:
-        if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
-            logger.exception(f"There was an error showing the progress bar: {e}")
 
 
 # -----------------------------------------------
@@ -369,10 +296,10 @@ def run_wrapper(run_args):
     run_args.update(secret=str(run_args["secret"]))
 
     logger.info(f"Received run arguments: \n {colorize_run_args(json.dumps(run_args))}")
-    logger.info(
+    logger.opt(colors=True).info(
         "HITL configuration : "
-        f"task={run_args.get('human_in_the_loop', False)} "
-        f"compute_worker={Settings.HUMAN_IN_THE_LOOP}"
+        f"task=<green>{run_args.get('human_in_the_loop', False)}</> "
+        f"compute_worker=<green>{Settings.HUMAN_IN_THE_LOOP}</>"
     )
 
     run = Run(run_args)
@@ -847,7 +774,7 @@ class Run:
             retry=retry,
         )
         if resp.status_code == 200:
-            logger.info("Submission updated successfully!")
+            logger.success("Submission updated successfully!")
         else:
             logger.error(
                 f"Submission patch failed with status = {resp.status_code}, and response = \n{resp.content}"
@@ -880,7 +807,7 @@ class Run:
                 raise
 
     def _get_container_image(self, image_name):
-        logger.info(f"Running pull for image: {image_name}")
+        logger.opt(colors=True).info(f"Running pull for image: <cyan>{image_name}</>")
         retries, max_retries = (0, 3)
         if Settings.COMPETITION_ALLOW_IMAGE_PULL:
             while retries < max_retries:
@@ -916,7 +843,7 @@ class Run:
                         logger.warning("Failed. Retrying in 5 seconds...")
                         time.sleep(5) # Wait 5 seconds before retrying
         else:
-            logger.info("COMPETITION_ALLOW_IMAGE_PULL is set to False, using local image if it exists")
+            logger.opt(colors=True).info("<magenta>COMPETITION_ALLOW_IMAGE_PULL</> is set to False, using local image if it exists")
             try:
                 if client.images.get(image_name):
                     logger.warning("Image found, continuing")
@@ -976,7 +903,7 @@ class Run:
         during the prepare step and cleared if it's over MAX_CACHE_DIR_SIZE_GB.
 
         :returns zip file path"""
-        logger.info(f"Getting bundle {url} to unpack @ {destination}")
+        logger.opt(colors=True).info(f"Getting bundle <fg #FFA700>{url}</> to unpack @ <fg #FFA700>{destination}</>")
         download_needed = True
 
         # Try to find the bundle in the cache of the worker
@@ -1069,7 +996,7 @@ class Run:
             security_options = ["no-new-privileges"]
             user_namespace = "host"
         else:
-            security_options = ["label=disable"]
+            security_options = ["label=disable", "no-new-privileges"]
             user_namespace = "keep-id"
             user = os.getlogin()
 
@@ -1096,7 +1023,7 @@ class Run:
             container_creation_args['user'] = user
 
         if Settings.USE_GPU:
-            logger.info("Running the container with GPU capabilities")
+            logger.opt(colors=True).info("<magenta>Running the container with GPU capabilities</>")
             if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
                 container_creation_args['device_requests'] = [
                     {
@@ -1152,9 +1079,7 @@ class Run:
                 logger.error(
                     f"There was an error trying to connect to the websocket on the codabench instance: {e}"
                 )
-
-                if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
-                    logger.exception(e)
+                logger.opt(exception=True).debug(e)
 
         start = time.time()
 
@@ -1169,17 +1094,20 @@ class Run:
 
             # If we enter the for loop after the container exited, the program will get stuck
             # Do not send the real time logs if they are not wanted (Silent Compute Worker)
+            # The response of container.logs is not the same for Podman and Docker, so we need to duplicate the code
             if client.containers.get(container.name).status == "running":
                 logger.debug(
-                    "Show the logs and stream them to codabench " + container.id
+                    "Show the logs and stream them to codabench " + str(container.id)
                 )
+                logger.info("Streaming logs from the competition container")
                 try:
+                    start_time = time.time()
                     if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
                         while True:
                             # Output
                             if next(container_LogsDemux[0]) is not None:
                                 stdout_chunks.append(next(container_LogsDemux[0]).decode())
-                                logger.info(next(container_LogsDemux[0]).decode())
+                                logger.opt(raw=True, colors=True).info("<blue>+" + str(round(time.time() - start_time, 1)) + "s | </>" + next(container_LogsDemux[0]).decode())
                                 if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
                                     try:
                                         if websocket is not None:
@@ -1191,10 +1119,11 @@ class Run:
                                     except websocket_errors as e:
                                         logger.error(e)
                     else:
+                        # Podman
                         if container_LogsDemux[0] is not None:
                             for log in container_LogsDemux[0]:
                                 stdout_chunks.append(log.decode())
-                                logger.info(log.decode())
+                                logger.opt(raw=True, colors=True).info("<blue>+" + str(round(time.time() - start_time, 1)) + "s | </>" + log.decode())
                                 if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
                                     try:
                                         if websocket is not None:
@@ -1204,7 +1133,8 @@ class Run:
                                     except websocket_errors as e:
                                         logger.error(e)
                 except StopIteration:
-                    logger.info("Finished streaming logs from container")
+                    pass
+                logger.info("Finished streaming logs from the competition container")
 
         except container_errors as e:
             logger.error(e)
@@ -1214,8 +1144,7 @@ class Run:
             logger.error(
                 f"There was an error while starting the container and getting the logs: {e}"
             )
-            if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
-                logger.exception(e)
+            logger.opt(exception=True).debug(e)
 
         container_requests_errors = container_errors + (requests.exceptions.ReadTimeout,)
         # Get the return code of the competition container once done
@@ -1402,7 +1331,7 @@ class Run:
         if kind == ProgramKind.INGESTION_PROGRAM:
             # Model cache, instead of having to download it every time
             volumes_host.extend([self._get_host_path(self.model_cache_dir)])
-            volumes_config.update({volumes_host[-1]: {"bind": "/app/model_cache", "mode": read_write, "extended_mode": [se_linux_shared, user_mount]}})
+            volumes_config.update({volumes_host[-1]: {"bind": "/app/model_cache", "mode": Settings.COMPETITION_CONTAINER_MODEL_CACHE_PERMISSION, "extended_mode": [se_linux_shared, user_mount]}})
             # NOTE: self.input_data is valid when running an ingestion program and competition task has input data
             if self.input_data:
                 volumes_host.extend([self._get_host_path(self.root_dir, "input_data")])
@@ -1443,7 +1372,7 @@ class Run:
                 os.path.join(self.root_dir, str(uuid.uuid4())), "zip", directory
             )
             duration = time.time() - start_time
-            logger.info(f"Time needed to zip archive: {duration} seconds.")
+            logger.opt(colors=True).info(f"Time needed to zip archive: <blue>{duration} seconds</>")
             if is_valid_zip(zip_path):  # Check zip integrity
                 self._put_file(url, file=zip_path)  # Send the file
                 break  # Leave the loop in case of success
@@ -1485,9 +1414,9 @@ class Run:
             data=data,
             headers=headers,
         )
-        logger.info("*** PUT RESPONSE: ***")
-        logger.info(f"response: {resp}")
-        logger.info(f"content: {resp.content}")
+        logger.info(
+            f"\n *** PUT RESPONSE: *** \n response: {resp} \n content: {resp.content}"
+        )
 
     def _prep_cache_dir(self, max_size=Settings.MAX_CACHE_DIR_SIZE_GB):
         if not os.path.exists(Settings.CACHE_DIR):
@@ -1519,7 +1448,7 @@ class Run:
         # copy from submission_directory ingestion_res_directory
         try:
             shutil.copytree(submission_directory, ingestion_res_directory, dirs_exist_ok=True)
-            logger.info("Copied submission files to input/res successfully")
+            logger.success("Copied submission files to input/res successfully")
         except (
             shutil.SpecialFileError,
             shutil.Error,
@@ -1576,14 +1505,14 @@ class Run:
                 else:
                     zip_file = self._get_bundle(url, path, cache=cache_this_bundle)
                     sha256_checksum = file_checksum(zip_file, "sha256")
-                    logger.info(f"{path} has a SHA256 checksum of {sha256_checksum}")
+                    logger.opt(colors=True).info(f"<magenta>{path}</> has a <magenta>SHA256</> checksum of <magenta>{sha256_checksum}</>")
 
                 # Computing checksum of the submission file during ingestion run
                 if url == self.submission_data and not self.is_scoring:
                     # We want to get a checksum of submissions so we can check if they are
                     # a solution, or maybe match them against other submissions later
                     md5_checksum = file_checksum(zip_file, "md5")
-                    logger.info(f"{path} has a MD5 checksum of {md5_checksum}")
+                    logger.opt(colors=True).info(f"<magenta>{path}</> has a <magenta>MD5</> checksum of <magenta>{md5_checksum}</>")
                     self._update_submission({"md5": md5_checksum})
 
         # During scoring: copy submission files into "input/res"
@@ -1678,8 +1607,7 @@ class Run:
                     client.containers.get(container.name).remove(v=True, force=True)
                 except container_errors as e:
                     logger.error(f"There was a problem killing {containers_to_kill}: {e}")
-                    if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
-                        logger.exception(e)
+                    logger.opt(exception=True).debug(e)
 
             # Send data to be written to ingestion/scoring std_err
             self._update_submission(execution_time_limit_exceeded_data)
@@ -1728,15 +1656,14 @@ class Run:
                         logger.error(
                             f"There was a problem killing {containers_to_kill}: {e}"
                         )
-                        if Settings.LOG_LEVEL == Settings.LOG_LEVEL_DEBUG:
-                            logger.exception(e)
+                        logger.opt(exception=True).debug(e)
                 if kind == ProgramKind.SCORING_PROGRAM:
                     self.scoring_program_exit_code = return_code
                     self.scoring_program_elapsed_time = elapsed_time
                 elif kind == ProgramKind.INGESTION_PROGRAM:
                     self.ingestion_program_exit_code = return_code
                     self.ingestion_program_elapsed_time = elapsed_time
-                logger.info(f"[exited with {logs['returncode']}]")
+                logger.info(f"Exited with container code : {logs['returncode']}")
                 if Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD == False:
                     for key, value in logs.items():
                         if key not in ["stdout", "stderr"]:
@@ -1919,7 +1846,7 @@ class Run:
                 f"Failed to upload scores: status={resp.status_code}, "
                 f"response={resp.text[:500]}"
             )
-        logger.info(f"Scores uploaded successfully for submission {self.submission_id}")
+        logger.success(f"Scores uploaded successfully for submission {self.submission_id}")
 
     def push_output(self):
         """Output is pushed at the end of both prediction and scoring steps."""

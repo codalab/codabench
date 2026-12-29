@@ -9,6 +9,8 @@ import loguru
 from loguru import logger
 from loguru._better_exceptions import ExceptionFormatter
 
+log_level = os.environ.get("LOG_LEVEL", "INFO")
+serialized = os.environ.get("SERIALIZED", "false")
 
 # -----------------------------------------------------------------------------
 # This file will allow us to replace the Django default logger with loguru
@@ -36,6 +38,39 @@ class InterceptHandler(logging.Handler):
 			level, record.getMessage()
 		)
 
+
+# Handle some message duplication
+class RepeatMessageHandler:
+    def __init__(self, target=sys.stderr):
+        self._target = target
+        self._previous_args = []
+        self._repeat_target = None
+        self._last_repeat = 0
+        self._repeats = 0
+
+    def write(self, message):
+        args = (message.record["message"], message.record["level"].no)
+        if args in self._previous_args:
+            if self._repeat_target is None:
+                self._repeat_target = args
+            self._repeats += 1
+            self._last_repeat = 0
+            if self._repeats < 5:
+                self._target.write(message)
+            return
+        if self._repeat_target is not None:
+            self._last_repeat += 1
+        # Print then reset
+        if self._last_repeat > 5 and self._repeat_target is not None:
+            self._target.write(f"[{self._repeat_target[0]} repeated ×{self._repeats}]\n")
+            self._last_repeat = 0
+            self._repeats = 0
+            self._repeat_target = None
+        self._target.write(message)
+        if len(self._previous_args) > 10:
+            self._previous_args.clear()
+        else:
+            self._previous_args.append(args)
 
 # Helps colorize json logs
 def colorize_run_args(json_str):
@@ -318,21 +353,21 @@ def configure_logging(
 		'uvicorn.protocols.http': moduleLogLevel.upper(),
 	}
 
-	# Remove default logger configuration then configure logger
-	logging.basicConfig(handlers=[InterceptHandler()], level=0, force=True)
-	if serialized.lower() == 'true':
-		logger.remove()
-		# logger.add(sys.stderr, format="{time:MMMM D, YYYY > HH:mm:ss!UTC} | {level} | {message}", serialize=True, filter=level_per_module)
-		logger.add(
-			sys.stderr,
-			colorize=True,
-			serialize=False,
-			backtrace=True,
-			diagnose=True,
-			level=log_level.upper(),
-			format=serialize,
-			filter=level_per_module,
-		)
-	else:
-		logger.remove()
-		logger.add(sys.stderr, colorize=True, filter=level_per_module)
+    # Remove default logger configuration then configure logger
+    logging.basicConfig(handlers=[InterceptHandler()], level=0, force=True)
+    if serialized.lower() == "true":
+        logger.remove()
+        # logger.add(sys.stderr, format="{time:MMMM D, YYYY > HH:mm:ss!UTC} | {level} | {message}", serialize=True, filter=level_per_module)
+        logger.add(
+            RepeatMessageHandler(),
+            colorize=True,
+            serialize=False,
+            backtrace=True,
+            diagnose=False,
+            level=log_level.upper(),
+            format=serialize,
+            filter=level_per_module,
+        )
+    else:
+        logger.remove()
+        logger.add(RepeatMessageHandler(), colorize=True, diagnose=False, filter=level_per_module)

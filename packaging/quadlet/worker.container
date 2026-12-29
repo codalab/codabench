@@ -12,6 +12,7 @@ User=%u
 Volume=/run/user/%U/podman/podman.sock:/run/user/1000/podman/podman.sock:U
 Volume=%h/worker/codabench:/codabench:z,U
 AutoUpdate=registry
+Timezone=local
 
 
 [Service]
