@@ -61,7 +61,7 @@ jobs:
           background: true
 
       - run:
-          name: "Tests: Run unit/integration tests (excluding e2e)"
+          name: "Tests: Run unit/integration tests (excluding e2e), using 4 CPU with pytest-xdist. Change number depending on target machine"
           command: docker compose exec -e CELERY_TASK_ALWAYS_EAGER=True django pytest -n 4 src/
 
       - store_artifacts:
@@ -80,7 +80,7 @@ jobs:
           command: |
             cp .env_circleci .env
             cp my-postgres_sample.conf my-postgres.conf
-            cp develop.yml compose.override.yml
+            cp tests/worker.compose.yml compose.override.yml
 
       - run:
           name: "Setup: Create directories for MinIO (cannot be made by docker for some reason)"
@@ -123,7 +123,7 @@ jobs:
           name: "Tests: Run end-to-end (E2E) tests"
           command: |
             docker compose exec django python ./manage.py createsuperuser --no-input
-            cd tests && $HOME/.local/bin/uv run pytest test_auth.py test_account_creation.py test_competition.py test_submission.py
+            cd tests && $HOME/.local/bin/uv run pytest -n 4 test_auth.py test_account_creation.py test_competition.py test_submission.py
           no_output_timeout: 30m
 
 
