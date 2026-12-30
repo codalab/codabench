@@ -5,16 +5,15 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('leaderboards', '0003_leaderboard_hidden'),
+        ("leaderboards", "0003_leaderboard_hidden"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-        ('competitions', '0011_competition_competition_type'),
+        ("competitions", "0011_competition_competition_type"),
     ]
 
     operations = [
         migrations.AlterUniqueTogether(
-            name='submission',
-            unique_together={('owner', 'leaderboard', 'phase')},
+            name="submission",
+            unique_together={("owner", "leaderboard", "phase")},
         ),
     ]

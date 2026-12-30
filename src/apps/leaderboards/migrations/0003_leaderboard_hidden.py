@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('leaderboards', '0002_auto_20191226_2240'),
+        ("leaderboards", "0002_auto_20191226_2240"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='leaderboard',
-            name='hidden',
+            model_name="leaderboard",
+            name="hidden",
             field=models.BooleanField(default=False),
         ),
     ]

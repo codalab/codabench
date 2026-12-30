@@ -5,16 +5,17 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-        ('tasks', '0003_task_order_squashed_0004_remove_task_order'),
+        ("tasks", "0003_task_order_squashed_0004_remove_task_order"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='task',
-            name='shared_with',
-            field=models.ManyToManyField(blank=True, related_name='shared_tasks', to=settings.AUTH_USER_MODEL),
+            model_name="task",
+            name="shared_with",
+            field=models.ManyToManyField(
+                blank=True, related_name="shared_tasks", to=settings.AUTH_USER_MODEL
+            ),
         ),
     ]

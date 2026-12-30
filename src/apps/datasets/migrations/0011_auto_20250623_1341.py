@@ -4,26 +4,25 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('datasets', '0010_auto_20250218_1100'),
+        ("datasets", "0010_auto_20250218_1100"),
     ]
 
     operations = [
         migrations.RemoveField(
-            model_name='data',
-            name='chahub_data_hash',
+            model_name="data",
+            name="chahub_data_hash",
         ),
         migrations.RemoveField(
-            model_name='data',
-            name='chahub_needs_retry',
+            model_name="data",
+            name="chahub_needs_retry",
         ),
         migrations.RemoveField(
-            model_name='data',
-            name='chahub_timestamp',
+            model_name="data",
+            name="chahub_timestamp",
         ),
         migrations.RemoveField(
-            model_name='data',
-            name='deleted',
+            model_name="data",
+            name="deleted",
         ),
     ]

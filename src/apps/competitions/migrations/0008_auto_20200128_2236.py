@@ -5,15 +5,14 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
-        ('competitions', '0007_merge_20200125_0032'),
+        ("competitions", "0007_merge_20200125_0032"),
     ]
 
     operations = [
         migrations.AlterUniqueTogether(
-            name='competitionparticipant',
-            unique_together={('user', 'competition')},
+            name="competitionparticipant",
+            unique_together={("user", "competition")},
         ),
     ]

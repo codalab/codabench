@@ -4,17 +4,16 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0025_customgroup_is_selectable_by_participant'),
+        ("profiles", "0025_customgroup_is_selectable_by_participant"),
     ]
 
     operations = [
         migrations.RemoveField(
-            model_name='user',
-            name='github_info',
+            model_name="user",
+            name="github_info",
         ),
         migrations.DeleteModel(
-            name='GithubUserInfo',
+            name="GithubUserInfo",
         ),
     ]

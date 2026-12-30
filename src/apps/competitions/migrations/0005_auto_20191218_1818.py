@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0004_competition_queue'),
+        ("competitions", "0004_competition_queue"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='page',
-            name='content',
+            model_name="page",
+            name="content",
             field=models.TextField(blank=True, null=True),
         ),
     ]

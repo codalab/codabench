@@ -4,60 +4,59 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('tasks', '0001_initial'),
+        ("tasks", "0001_initial"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='solution',
-            name='chahub_data_hash',
+            model_name="solution",
+            name="chahub_data_hash",
             field=models.TextField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='solution',
-            name='chahub_needs_retry',
+            model_name="solution",
+            name="chahub_needs_retry",
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name='solution',
-            name='chahub_timestamp',
+            model_name="solution",
+            name="chahub_timestamp",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='solution',
-            name='deleted',
+            model_name="solution",
+            name="deleted",
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name='solution',
-            name='is_public',
+            model_name="solution",
+            name="is_public",
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name='solution',
-            name='md5',
+            model_name="solution",
+            name="md5",
             field=models.CharField(blank=True, max_length=32, null=True),
         ),
         migrations.AddField(
-            model_name='task',
-            name='chahub_data_hash',
+            model_name="task",
+            name="chahub_data_hash",
             field=models.TextField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='task',
-            name='chahub_needs_retry',
+            model_name="task",
+            name="chahub_needs_retry",
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name='task',
-            name='chahub_timestamp',
+            model_name="task",
+            name="chahub_timestamp",
             field=models.DateTimeField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='task',
-            name='deleted',
+            model_name="task",
+            name="deleted",
             field=models.BooleanField(default=False),
         ),
     ]

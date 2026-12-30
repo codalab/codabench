@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('announcements', '0001_initial'),
+        ("announcements", "0001_initial"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='newspost',
-            name='title',
+            model_name="newspost",
+            name="title",
             field=models.CharField(max_length=40),
         ),
     ]

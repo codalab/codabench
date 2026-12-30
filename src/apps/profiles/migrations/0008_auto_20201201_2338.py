@@ -4,20 +4,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0007_alter_slug_field'),
+        ("profiles", "0007_alter_slug_field"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='user',
-            name='allow_forum_notifications',
+            model_name="user",
+            name="allow_forum_notifications",
             field=models.BooleanField(default=True),
         ),
         migrations.AddField(
-            model_name='user',
-            name='organizer_direct_message_updates',
+            model_name="user",
+            name="organizer_direct_message_updates",
             field=models.BooleanField(default=True),
         ),
     ]

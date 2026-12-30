@@ -5,5 +5,5 @@ from papers.views import HallOfPapersView
 app_name = 'papers'
 
 urlpatterns = [
-    path('', HallOfPapersView.as_view(), name='list'),
+	path('', HallOfPapersView.as_view(), name='list'),
 ]

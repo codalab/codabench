@@ -4,11 +4,12 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0070_competitionparticipant_participant_comp_status_idx_and_more'),
-        ('competitions', '0070_merge_20261110_1217'),
+        (
+            "competitions",
+            "0070_competitionparticipant_participant_comp_status_idx_and_more",
+        ),
+        ("competitions", "0070_merge_20261110_1217"),
     ]
 
-    operations = [
-    ]
+    operations = []

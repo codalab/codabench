@@ -4,13 +4,12 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('datasets', '0011_auto_20250724_1050'),
+        ("datasets", "0011_auto_20250724_1050"),
     ]
 
     operations = [
         migrations.DeleteModel(
-            name='DataGroup',
+            name="DataGroup",
         ),
     ]

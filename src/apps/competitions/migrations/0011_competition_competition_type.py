@@ -4,15 +4,18 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0010_merge_20200217_2316'),
+        ("competitions", "0010_merge_20200217_2316"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='competition',
-            name='competition_type',
-            field=models.CharField(choices=[('competition', 'competition'), ('benchmark', 'benchmark')], default='competition', max_length=128),
+            model_name="competition",
+            name="competition_type",
+            field=models.CharField(
+                choices=[("competition", "competition"), ("benchmark", "benchmark")],
+                default="competition",
+                max_length=128,
+            ),
         ),
     ]

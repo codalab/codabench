@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0010_auto_20201230_0034'),
+        ("profiles", "0010_auto_20201230_0034"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='user',
-            name='display_name',
+            model_name="user",
+            name="display_name",
             field=models.CharField(blank=True, max_length=50, null=True),
         ),
     ]

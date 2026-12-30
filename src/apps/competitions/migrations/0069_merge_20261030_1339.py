@@ -4,11 +4,9 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0067_alter_tag_name_alter_tagcategory_name'),
-        ('competitions', '0068_phase_is_locked_phase'),
+        ("competitions", "0067_alter_tag_name_alter_tagcategory_name"),
+        ("competitions", "0068_phase_is_locked_phase"),
     ]
 
-    operations = [
-    ]
+    operations = []
