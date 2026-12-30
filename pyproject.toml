@@ -116,7 +116,7 @@ exclude = ["**/migrations/*"]
 
 [tool.ruff.lint.per-file-ignores]
 "admin.py" = ["RUF012"]
-# TODO:  We need to manually remove and process all the errors starting from BLE001
+# TODO:  We need to manually remove and process all the errors bellow
 "src/*" = [
     "BLE001",
     "RUF012",
