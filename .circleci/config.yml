@@ -12,6 +12,7 @@ jobs:
           command: |
             curl -LsSf https://astral.sh/uv/install.sh | sh
             $HOME/.local/bin/uv run ruff check src/
+            $HOME/.local/bin/uv run ruff check compute_worker/
 
   unit_tests:
     machine:
