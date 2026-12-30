@@ -227,7 +227,6 @@ services:
   compute_worker:
     command: ["celery -A compute_worker worker -l info -Q compute-worker -n compute-worker@%n"]
     working_dir: /app
-    container_name: compute_worker
     image: codalab/codabench-compute-worker:latest
     depends_on:
       - django
