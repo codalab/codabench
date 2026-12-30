@@ -825,7 +825,9 @@ class Run:
 				raise
 
 	def _get_container_image(self, image_name):
-		logger.opt(colors=True).info(f'Running pull for image: <fg #00FFFB>{image_name}</>')
+		logger.opt(colors=True).info(
+			f'Running pull for image: <fg #00FFFB>{image_name}</>'
+		)
 		retries, max_retries = (0, 3)
 		if Settings.COMPETITION_ALLOW_IMAGE_PULL:
 			while retries < max_retries:
@@ -1058,13 +1060,13 @@ class Run:
 		# Creating container
 		try:
 			client.containers.get(container_name)
-			logger.warning("Found existing container, killing and removing  it")
+			logger.warning('Found existing container, killing and removing  it')
 			client.containers.get(container_name).remove(force=True, v=True)
 			container = client.containers.create(**container_creation_args)
 		except container_errors:
 			container = client.containers.create(**container_creation_args)
 			logger.debug('Created container: ' + str(container))
-		except container_errors as e: # noqa: B025
+		except container_errors as e:  # noqa: B025
 			logger.error(f'Error {e}')
 			raise SubmissionException(str(e))
 
@@ -1816,7 +1818,9 @@ class Run:
 					else:
 						containers_to_kill = self.scoring_program_container_name
 					try:
-						client.containers.get(containers_to_kill).remove(v=True, force=True)
+						client.containers.get(containers_to_kill).remove(
+							v=True, force=True
+						)
 					except container_errors as e:
 						logger.error(
 							f'There was a problem killing {containers_to_kill}: {e}'
