@@ -4,7 +4,6 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("profiles", "0020_alter_user_quota"),
         ("profiles", "0020_merge_20251212_0942"),

@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0044_merge_20231221_1416'),
+        ("competitions", "0044_merge_20231221_1416"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='competition',
-            name='auto_run_submissions',
+            model_name="competition",
+            name="auto_run_submissions",
             field=models.BooleanField(default=True),
         ),
     ]

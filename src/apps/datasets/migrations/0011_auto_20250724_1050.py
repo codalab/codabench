@@ -4,25 +4,24 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('datasets', '0010_auto_20250218_1100'),
+        ("datasets", "0010_auto_20250218_1100"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='data',
-            name='downloads',
+            model_name="data",
+            name="downloads",
             field=models.PositiveIntegerField(default=0),
         ),
         migrations.AddField(
-            model_name='data',
-            name='is_verified',
+            model_name="data",
+            name="is_verified",
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name='data',
-            name='license',
+            model_name="data",
+            name="license",
             field=models.CharField(blank=True, max_length=128, null=True),
         ),
     ]

@@ -4,15 +4,16 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0030_submission_started_when'),
+        ("competitions", "0030_submission_started_when"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='competition',
-            name='docker_image',
-            field=models.CharField(default='codalab/codalab-legacy:py37', max_length=128),
+            model_name="competition",
+            name="docker_image",
+            field=models.CharField(
+                default="codalab/codalab-legacy:py37", max_length=128
+            ),
         ),
     ]

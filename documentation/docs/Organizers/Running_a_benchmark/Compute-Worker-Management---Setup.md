@@ -3,7 +3,9 @@ Compute workers are simply machines that are able to accept/send celery messages
 You can find these images [here](https://hub.docker.com/r/codalab/codabench-compute-worker/tags)
 
 ## Requirements
-=== "Docker"
+Due to the nature of compute workers running code from participants, we recommend using Podman/Quadlet because of their default rootless behaviour.
+
+=== "Docker rootful"
     ### Docker
     Steps:
 
@@ -39,6 +41,7 @@ You can find these images [here](https://hub.docker.com/r/codalab/codabench-comp
                 - .env
             restart: unless-stopped
             hostname: ${HOSTNAME}
+            user: root
             logging:
                 options:
                     max-size: 50m
@@ -87,14 +90,16 @@ You can find these images [here](https://hub.docker.com/r/codalab/codabench-comp
     --env-file .env \
     --name compute_worker \
     --security-opt="label=disable" \
-    --userns host \
+    --userns keep-id \
+    --user $(id -un) \
     --restart unless-stopped \
     --log-opt max-size=50m \
     --log-opt max-file=3 \
     --hostname ${HOSTNAME} \
     --cap-drop all \
     --volume /codabench:/codabench:U,z \
-    codalab/codabench-compute-worker:latest
+    --tz Europe/Paris \
+    docker.io/codalab/codabench-compute-worker:latest
     ```
 
     Then run the command :
@@ -120,9 +125,9 @@ Make a file `.env` and put this in it:
     #######################################################################
     #                       Connection URL                                #
     #######################################################################
-    BROKER_URL=pyamqp://<login>:<password>@www.codabench.org:5672/
+    COMPUTE_WORKER_RABBIT_URL=pyamqp://<>:<>@www.codabench.org:5672/<>
     # If SSL isn't enabled, then comment or remove the following line
-    BROKER_USE_SSL=True
+    COMPUTE_WORKER_USE_SSL=True
 
     #######################################################################
     #                       Temporary Storage                             #
@@ -153,13 +158,21 @@ Make a file `.env` and put this in it:
     # This option requires only having one compute worker for ingestion
     # and scoring.
     #COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD=False
+    # Permission of the model_cache folder mounted inside the container
+    # Possible options are rw (read-write) or ro (read-only)
+    #COMPETITION_CONTAINER_MODEL_CACHE_PERMISSION=ro
 
     #COMPUTE_WORKER_NO_CLEANUP=False
 
     #######################################################################
     #                       Network                                       #
     #######################################################################
-    #COMPETITION_CONTAINER_NETWORK_DISABLED=False
+    # This is passed to the competition container and is a setting of
+    # Docker/Podman
+    # More information here :
+    # - Docker : https://docs.docker.com/engine/network/#drivers
+    # - Podman :  https://docs.podman.io/en/latest/markdown/podman-run.1.html#network-mode-net
+    #COMPETITION_CONTAINER_NETWORK_MODE=bridge
 
     #COMPETITION_CONTAINER_HTTP_PROXY=http://example_proxy:123
     #COMPETITION_CONTAINER_HTTPS_PROXY=https://example_proxy:1233
@@ -171,9 +184,9 @@ Make a file `.env` and put this in it:
     #######################################################################
     #                       Connection URL                                #
     #######################################################################
-    BROKER_URL=pyamqp://<login>:<password>@www.codabench.org:5672/
+    COMPUTE_WORKER_RABBIT_URL=pyamqp://<>:<>@www.codabench.org:5672/<>
     # If SSL isn't enabled, then comment or remove the following line
-    BROKER_USE_SSL=True
+    COMPUTE_WORKER_USE_SSL=True
 
     #######################################################################
     #                       Temporary Storage                             #
@@ -204,13 +217,21 @@ Make a file `.env` and put this in it:
     # This option requires only having one compute worker for ingestion
     # and scoring.
     #COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD=False
+    # Permission of the model_cache folder mounted inside the container
+    # Possible options are rw (read-write) or ro (read-only)
+    #COMPETITION_CONTAINER_MODEL_CACHE_PERMISSION=ro
 
     #COMPUTE_WORKER_NO_CLEANUP=False
 
     #######################################################################
     #                       Network                                       #
     #######################################################################
-    #COMPETITION_CONTAINER_NETWORK_DISABLED=False
+    # This is passed to the competition container and is a setting of
+    # Docker/Podman
+    # More information here :
+    # - Docker : https://docs.docker.com/engine/network/#drivers
+    # - Podman :  https://docs.docker.com/engine/network/#drivers
+    #COMPETITION_CONTAINER_NETWORK_MODE=bridge
 
     #COMPETITION_CONTAINER_HTTP_PROXY=http://example_proxy:123
     #COMPETITION_CONTAINER_HTTPS_PROXY=https://example_proxy:1233

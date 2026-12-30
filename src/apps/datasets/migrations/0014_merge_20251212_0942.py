@@ -4,7 +4,6 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("datasets", "0011_alter_data_data_file_alter_data_id_and_more"),
         ("datasets", "0013_merge_0011_auto_20250623_1341_0012_delete_datagroup"),

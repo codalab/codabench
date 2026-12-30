@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0006_user_slug'),
+        ("profiles", "0006_user_slug"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='user',
-            name='slug',
-            field=models.SlugField(default='', unique=True),
+            model_name="user",
+            name="slug",
+            field=models.SlugField(default="", unique=True),
         ),
     ]

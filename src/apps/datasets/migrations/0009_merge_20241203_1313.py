@@ -4,11 +4,9 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('datasets', '0008_auto_20241118_1106'),
-        ('datasets', '0008_auto_20241121_0922'),
+        ("datasets", "0008_auto_20241118_1106"),
+        ("datasets", "0008_auto_20241121_0922"),
     ]
 
-    operations = [
-    ]
+    operations = []

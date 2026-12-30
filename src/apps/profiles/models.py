@@ -1,299 +1,331 @@
-from queues.models import Queue
 import uuid
 
-from django.contrib.auth.models import Group, PermissionsMixin, AbstractBaseUser, UserManager
-from django.db import models
-from django.utils.timezone import now
-from django.utils.text import slugify
-from utils.data import PathWrapper
-from django.urls import reverse
 from django.conf import settings
-from django.db.models import (
-    Sum,
-    F,
-    Case,
-    Value,
-    When,
-    DecimalField,
+from django.contrib.auth.models import (
+	AbstractBaseUser,
+	Group,
+	PermissionsMixin,
+	UserManager,
 )
+from django.db import models
+from django.db.models import (
+	Case,
+	DecimalField,
+	F,
+	Sum,
+	Value,
+	When,
+)
+from django.urls import reverse
+from django.utils.text import slugify
+from django.utils.timezone import now
 from oidc_configurations.models import Auth_Organization
+from queues.models import Queue
 
-PROFILE_DATA_BLACKLIST = [
-    'password',
-    'groups',
-    'user_permissions'
-]
+from utils.data import PathWrapper
+
+PROFILE_DATA_BLACKLIST = ['password', 'groups', 'user_permissions']
 
 
 class CodabenchUserManager(UserManager):
-    def get_queryset(self):
-        return super().get_queryset().filter()
+	def get_queryset(self):
+		return super().get_queryset().filter()
 
-    def all_objects(self):
-        return super().get_queryset()
+	def all_objects(self):
+		return super().get_queryset()
 
 
 class DeletedUser(models.Model):
-    user_id = models.IntegerField(null=True, blank=True)  # Store the same ID as in the User table
-    username = models.CharField(max_length=255)
-    email = models.EmailField()
-    deleted_at = models.DateTimeField(auto_now_add=True)  # Automatically sets to current time when the record is created
+	user_id = models.IntegerField(
+		null=True, blank=True
+	)  # Store the same ID as in the User table
+	username = models.CharField(max_length=255)
+	email = models.EmailField()
+	deleted_at = models.DateTimeField(
+		auto_now_add=True
+	)  # Automatically sets to current time when the record is created
 
-    def __str__(self):
-        return f"{self.username} ({self.email})"
+	def __str__(self):
+		return f'{self.username} ({self.email})'
 
 
 class User(AbstractBaseUser, PermissionsMixin):
-    # Social needs the below setting. Username is not really set to UID.
-    USERNAME_FIELD = 'username'
-    EMAIL_FIELD = 'email'
-    REQUIRED_FIELDS = ['email']
+	# Social needs the below setting. Username is not really set to UID.
+	USERNAME_FIELD = 'username'
+	EMAIL_FIELD = 'email'
+	REQUIRED_FIELDS = ['email']
 
-    # Any User Attributes
-    username = models.CharField(max_length=50, unique=True)
-    slug = models.SlugField(max_length=50, default='', unique=True)
-    photo = models.ImageField(upload_to=PathWrapper('profile_photos'), null=True, blank=True)
-    email = models.EmailField(max_length=200, unique=True, null=True, blank=True)
-    display_name = models.CharField(max_length=50, null=True, blank=True)
-    first_name = models.CharField(max_length=200, unique=False, null=True, blank=True)
-    last_name = models.CharField(max_length=200, unique=False, null=True, blank=True)
-    title = models.CharField(max_length=200, unique=False, null=True, blank=True)
-    location = models.CharField(max_length=250, unique=False, null=True, blank=True)
-    biography = models.CharField(max_length=4096, unique=False, null=True, blank=True)
-    personal_url = models.URLField(unique=False, null=True, blank=True)
-    linkedin_url = models.URLField(unique=False, null=True, blank=True)
-    twitter_url = models.URLField(unique=False, null=True, blank=True)
-    github_url = models.URLField(unique=False, null=True, blank=True)
+	# Any User Attributes
+	username = models.CharField(max_length=50, unique=True)
+	slug = models.SlugField(max_length=50, default='', unique=True)
+	photo = models.ImageField(
+		upload_to=PathWrapper('profile_photos'), null=True, blank=True
+	)
+	email = models.EmailField(max_length=200, unique=True, null=True, blank=True)
+	display_name = models.CharField(max_length=50, null=True, blank=True)
+	first_name = models.CharField(max_length=200, unique=False, null=True, blank=True)
+	last_name = models.CharField(max_length=200, unique=False, null=True, blank=True)
+	title = models.CharField(max_length=200, unique=False, null=True, blank=True)
+	location = models.CharField(max_length=250, unique=False, null=True, blank=True)
+	biography = models.CharField(max_length=4096, unique=False, null=True, blank=True)
+	personal_url = models.URLField(unique=False, null=True, blank=True)
+	linkedin_url = models.URLField(unique=False, null=True, blank=True)
+	twitter_url = models.URLField(unique=False, null=True, blank=True)
+	github_url = models.URLField(unique=False, null=True, blank=True)
 
-    # Utility Attributes
-    date_joined = models.DateTimeField(default=now)
-    is_active = models.BooleanField(default=True)
-    is_staff = models.BooleanField(default=False)
-    quota = models.BigIntegerField(default=settings.DEFAULT_USER_QUOTA, null=False, help_text="Size in GB")
+	# Utility Attributes
+	date_joined = models.DateTimeField(default=now)
+	is_active = models.BooleanField(default=True)
+	is_staff = models.BooleanField(default=False)
+	quota = models.BigIntegerField(
+		default=settings.DEFAULT_USER_QUOTA, null=False, help_text='Size in GB'
+	)
 
-    # Fields for OIDC authentication
-    is_created_using_oidc = models.BooleanField(default=False)
-    oidc_organization = models.ForeignKey(Auth_Organization, null=True, blank=True, on_delete=models.SET_NULL, related_name="authorized_users")
+	# Fields for OIDC authentication
+	is_created_using_oidc = models.BooleanField(default=False)
+	oidc_organization = models.ForeignKey(
+		Auth_Organization,
+		null=True,
+		blank=True,
+		on_delete=models.SET_NULL,
+		related_name='authorized_users',
+	)
 
-    # Notifications
-    organizer_direct_message_updates = models.BooleanField(default=True)
-    allow_forum_notifications = models.BooleanField(default=True)
-    allow_organization_invite_emails = models.BooleanField(default=True)
+	# Notifications
+	organizer_direct_message_updates = models.BooleanField(default=True)
+	allow_forum_notifications = models.BooleanField(default=True)
+	allow_organization_invite_emails = models.BooleanField(default=True)
 
-    # Queues
-    rabbitmq_queue_limit = models.PositiveIntegerField(default=10, blank=True)
-    rabbitmq_username = models.CharField(max_length=36, null=True, blank=True)
-    rabbitmq_password = models.CharField(max_length=36, null=True, blank=True)
+	# Queues
+	rabbitmq_queue_limit = models.PositiveIntegerField(default=10, blank=True)
+	rabbitmq_username = models.CharField(max_length=36, null=True, blank=True)
+	rabbitmq_password = models.CharField(max_length=36, null=True, blank=True)
 
-    # Required for social auth and such to create users
-    objects = CodabenchUserManager()
+	# Required for social auth and such to create users
+	objects = CodabenchUserManager()
 
-    # Soft deletion
-    is_deleted = models.BooleanField(default=False)
-    deleted_at = models.DateTimeField(null=True, blank=True)
+	# Soft deletion
+	is_deleted = models.BooleanField(default=False)
+	deleted_at = models.DateTimeField(null=True, blank=True)
 
-    # Ban
-    is_banned = models.BooleanField(default=False)
+	# Ban
+	is_banned = models.BooleanField(default=False)
 
-    def save(self, *args, **kwargs):
-        self.slug = slugify(self.username, allow_unicode=True)
-        super().save(*args, **kwargs)
+	def save(self, *args, **kwargs):
+		self.slug = slugify(self.username, allow_unicode=True)
+		super().save(*args, **kwargs)
 
-    def get_short_name(self):
-        return self.username
+	def get_short_name(self):
+		return self.username
 
-    def get_full_name(self):
-        """Return the first and last name, for example "Alice Smith". Empty when neither is filled in."""
-        return f"{self.first_name or ''} {self.last_name or ''}".strip()
+	def get_full_name(self):
+		"""Return the first and last name, for example "Alice Smith". Empty when neither is filled in."""
+		return f'{self.first_name or ""} {self.last_name or ""}'.strip()
 
-    def __str__(self):
-        return self.username
+	def __str__(self):
+		return self.username
 
-    @property
-    def slug_url(self):
-        return reverse('users:profile', args=[self.slug])
+	@property
+	def slug_url(self):
+		return reverse('users:profile', args=[self.slug])
 
-    def get_used_storage_space(self, binary=False):
-        """
-        Function to calculate storage used by a user
-        Returns in bytes
-        """
+	def get_used_storage_space(self, binary=False):
+		"""
+		Function to calculate storage used by a user
+		Returns in bytes
+		"""
 
-        from datasets.models import Data
-        from competitions.models import Submission, SubmissionDetails
+		from competitions.models import Submission, SubmissionDetails
+		from datasets.models import Data
 
-        storage_used = 0
+		storage_used = 0
 
-        # Datasets
-        users_datasets = Data.objects.filter(
-            created_by_id=self.id, file_size__gt=0, file_size__isnull=False
-        ).aggregate(Sum("file_size"))["file_size__sum"]
+		# Datasets
+		users_datasets = Data.objects.filter(
+			created_by_id=self.id, file_size__gt=0, file_size__isnull=False
+		).aggregate(Sum('file_size'))['file_size__sum']
 
-        storage_used += users_datasets if users_datasets else 0
+		storage_used += users_datasets if users_datasets else 0
 
-        # Submissions
-        users_submissions = Submission.objects.filter(owner_id=self.id).aggregate(
-            size=Sum(
-                Case(
-                    When(
-                        prediction_result_file_size__gt=0,
-                        then=F("prediction_result_file_size"),
-                    ),
-                    default=Value(0),
-                    output_field=DecimalField(),
-                ) +
-                Case(
-                    When(
-                        scoring_result_file_size__gt=0,
-                        then=F("scoring_result_file_size"),
-                    ),
-                    default=Value(0),
-                    output_field=DecimalField(),
-                ) +
-                Case(
-                    When(
-                        detailed_result_file_size__gt=0,
-                        then=F("detailed_result_file_size"),
-                    ),
-                    default=Value(0),
-                    output_field=DecimalField(),
-                )
-            )
-        )
+		# Submissions
+		users_submissions = Submission.objects.filter(owner_id=self.id).aggregate(
+			size=Sum(
+				Case(
+					When(
+						prediction_result_file_size__gt=0,
+						then=F('prediction_result_file_size'),
+					),
+					default=Value(0),
+					output_field=DecimalField(),
+				)
+				+ Case(
+					When(
+						scoring_result_file_size__gt=0,
+						then=F('scoring_result_file_size'),
+					),
+					default=Value(0),
+					output_field=DecimalField(),
+				)
+				+ Case(
+					When(
+						detailed_result_file_size__gt=0,
+						then=F('detailed_result_file_size'),
+					),
+					default=Value(0),
+					output_field=DecimalField(),
+				)
+			)
+		)
 
-        storage_used += users_submissions["size"] if users_submissions["size"] else 0
+		storage_used += users_submissions['size'] if users_submissions['size'] else 0
 
-        # Submissions details
-        users_submissions_details = SubmissionDetails.objects.filter(
-            submission__owner_id=self.id, file_size__gt=0, file_size__isnull=False
-        ).aggregate(Sum("file_size"))["file_size__sum"]
+		# Submissions details
+		users_submissions_details = SubmissionDetails.objects.filter(
+			submission__owner_id=self.id, file_size__gt=0, file_size__isnull=False
+		).aggregate(Sum('file_size'))['file_size__sum']
 
-        storage_used += users_submissions_details if users_submissions_details else 0
+		storage_used += users_submissions_details if users_submissions_details else 0
 
-        return storage_used
+		return storage_used
 
-    def delete(self, *args, **kwargs):
-        """Soft delete the user and anonymize personal data."""
-        from .views import send_user_deletion_notice_to_admin, send_user_deletion_confirmed
-        from .models import DeletedUser
+	def delete(self, *args, **kwargs):
+		"""Soft delete the user and anonymize personal data."""
+		from .models import DeletedUser
+		from .views import (
+			send_user_deletion_confirmed,
+			send_user_deletion_notice_to_admin,
+		)
 
-        # Send a notice to admins
-        send_user_deletion_notice_to_admin(self)
+		# Send a notice to admins
+		send_user_deletion_notice_to_admin(self)
 
-        # Mark the user as deleted
-        self.is_deleted = True
-        self.deleted_at = now()
-        self.is_active = False
+		# Mark the user as deleted
+		self.is_deleted = True
+		self.deleted_at = now()
+		self.is_active = False
 
-        # Anonymize or removed personal data
-        user_email = self.email  # keep track of the email for the end of the procedure
+		# Anonymize or removed personal data
+		user_email = self.email  # keep track of the email for the end of the procedure
 
-        # Store the deleted user's data in the DeletedUser table
-        DeletedUser.objects.create(
-            user_id=self.id,
-            username=self.username,
-            email=self.email
-        )
+		# Store the deleted user's data in the DeletedUser table
+		DeletedUser.objects.create(
+			user_id=self.id, username=self.username, email=self.email
+		)
 
-        # Any user attribute
-        self.username = f"deleted_user_{self.id}"
-        self.photo = None
-        self.email = None
-        self.display_name = None
-        self.first_name = None
-        self.last_name = None
-        self.title = None
-        self.location = None
-        self.biography = None
-        self.personal_url = None
-        self.linkedin_url = None
-        self.twitter_url = None
-        self.github_url = None
+		# Any user attribute
+		self.username = f'deleted_user_{self.id}'
+		self.photo = None
+		self.email = None
+		self.display_name = None
+		self.first_name = None
+		self.last_name = None
+		self.title = None
+		self.location = None
+		self.biography = None
+		self.personal_url = None
+		self.linkedin_url = None
+		self.twitter_url = None
+		self.github_url = None
 
-        # Queues
-        self.rabbitmq_username = None
-        self.rabbitmq_password = None
+		# Queues
+		self.rabbitmq_username = None
+		self.rabbitmq_password = None
 
-        # Save the changes
-        self.save()
+		# Save the changes
+		self.save()
 
-        # Send a confirmation email notice to the removed user
-        send_user_deletion_confirmed(user_email)
+		# Send a confirmation email notice to the removed user
+		send_user_deletion_confirmed(user_email)
 
-    def restore(self, *args, **kwargs):
-        """Restore a soft-deleted user. Note that personal data remains anonymized."""
-        self.is_deleted = False
-        self.deleted_at = None
-        self.save()
+	def restore(self, *args, **kwargs):
+		"""Restore a soft-deleted user. Note that personal data remains anonymized."""
+		self.is_deleted = False
+		self.deleted_at = None
+		self.save()
 
 
 class Organization(models.Model):
-    users = models.ManyToManyField(User, related_name='organizations', through='Membership')
-    user_record = models.ManyToManyField(User)
+	users = models.ManyToManyField(
+		User, related_name='organizations', through='Membership'
+	)
+	user_record = models.ManyToManyField(User)
 
-    # slug = models.SlugField(max_length=50, default='', unique=True)
-    name = models.CharField(max_length=100, unique=True, null=False, blank=False)
-    photo = models.ImageField(upload_to=PathWrapper('organization_photos'), null=True, blank=True)
-    email = models.EmailField(max_length=200, unique=True, null=False, blank=False)
-    location = models.CharField(max_length=250, unique=False, null=True, blank=True)
-    description = models.CharField(max_length=4096, unique=False, null=True, blank=True)
-    website_url = models.URLField(unique=False, null=True, blank=True)
-    linkedin_url = models.URLField(unique=False, null=True, blank=True)
-    twitter_url = models.URLField(unique=False, null=True, blank=True)
-    github_url = models.URLField(unique=False, null=True, blank=True)
+	# slug = models.SlugField(max_length=50, default='', unique=True)
+	name = models.CharField(max_length=100, unique=True, null=False, blank=False)
+	photo = models.ImageField(
+		upload_to=PathWrapper('organization_photos'), null=True, blank=True
+	)
+	email = models.EmailField(max_length=200, unique=True, null=False, blank=False)
+	location = models.CharField(max_length=250, unique=False, null=True, blank=True)
+	description = models.CharField(max_length=4096, unique=False, null=True, blank=True)
+	website_url = models.URLField(unique=False, null=True, blank=True)
+	linkedin_url = models.URLField(unique=False, null=True, blank=True)
+	twitter_url = models.URLField(unique=False, null=True, blank=True)
+	github_url = models.URLField(unique=False, null=True, blank=True)
 
-    # Utility Attributes
-    date_created = models.DateTimeField(default=now)
+	# Utility Attributes
+	date_created = models.DateTimeField(default=now)
 
-    def __str__(self):
-        return f'{self.name}({self.email})'
+	def __str__(self):
+		return f'{self.name}({self.email})'
 
-    @property
-    def url(self):
-        return reverse('profiles:organization_profile', args=[self.id])
+	@property
+	def url(self):
+		return reverse('profiles:organization_profile', args=[self.id])
 
 
 class Membership(models.Model):
-    # Permissions
-    OWNER = 'OWNER'
-    MANAGER = 'MANAGER'
-    PARTICIPANT = 'PARTICIPANT'
-    MEMBER = 'MEMBER'
-    INVITED = 'INVITED'
-    PERMISSIONS = (
-        (OWNER, 'Owner'),
-        (MANAGER, 'Manager'),
-        (PARTICIPANT, 'Participant'),
-        (MEMBER, 'Member'),
-        (INVITED, 'Invited'),
-    )
-    # Groups
-    EDITORS_GROUP = [OWNER, MANAGER]
-    PARTICIPANT_GROUP = EDITORS_GROUP + [PARTICIPANT]
-    SETTABLE_PERMISSIONS = [MANAGER, PARTICIPANT, MEMBER]
-    ALL_GROUP = EDITORS_GROUP + [PARTICIPANT, MEMBER]
+	# Permissions
+	OWNER = 'OWNER'
+	MANAGER = 'MANAGER'
+	PARTICIPANT = 'PARTICIPANT'
+	MEMBER = 'MEMBER'
+	INVITED = 'INVITED'
+	PERMISSIONS = (
+		(OWNER, 'Owner'),
+		(MANAGER, 'Manager'),
+		(PARTICIPANT, 'Participant'),
+		(MEMBER, 'Member'),
+		(INVITED, 'Invited'),
+	)
+	# Groups
+	EDITORS_GROUP = [OWNER, MANAGER]
+	PARTICIPANT_GROUP = EDITORS_GROUP + [PARTICIPANT]
+	SETTABLE_PERMISSIONS = [MANAGER, PARTICIPANT, MEMBER]
+	ALL_GROUP = EDITORS_GROUP + [PARTICIPANT, MEMBER]
 
-    group = models.TextField(choices=PERMISSIONS, default=INVITED, null=False, blank=False)
-    organization = models.ForeignKey(Organization, on_delete=models.CASCADE)
-    user = models.ForeignKey(User, on_delete=models.CASCADE)
-    date_joined = models.DateTimeField(default=now)
-    token = models.UUIDField(default=uuid.uuid4, unique=True)
+	group = models.TextField(
+		choices=PERMISSIONS, default=INVITED, null=False, blank=False
+	)
+	organization = models.ForeignKey(Organization, on_delete=models.CASCADE)
+	user = models.ForeignKey(User, on_delete=models.CASCADE)
+	date_joined = models.DateTimeField(default=now)
+	token = models.UUIDField(default=uuid.uuid4, unique=True)
 
-    class Meta:
-        ordering = ["date_joined"]
+	class Meta:
+		ordering = ['date_joined']
 
 
 class CustomGroup(Group):
+	queue = models.ForeignKey(
+		Queue,
+		null=True,
+		blank=True,
+		on_delete=models.SET_NULL,
+		related_name='custom_groups',
+		verbose_name='Groups_for_queue',
+		help_text='Queue Foreign Key on group model for multiple submissions routing.',
+	)
 
-    queue = models.ForeignKey(Queue, null=True, blank=True, on_delete=models.SET_NULL, related_name='custom_groups', verbose_name="Groups_for_queue",
-                              help_text="Queue Foreign Key on group model for multiple submissions routing.")
+	is_selectable_by_participant = models.BooleanField(
+		default=False,
+		verbose_name='Show group selection for participant',
+		help_text="If checked, participants can choose whether to submit to this group's queue. If unchecked, the group is always active.",
+	)
 
-    is_selectable_by_participant = models.BooleanField(default=False, verbose_name="Show group selection for participant",
-                                                       help_text="If checked, participants can choose whether to submit to this group's queue. If unchecked, the group is always active.")
+	class Meta:
+		verbose_name = 'Group'
+		verbose_name_plural = 'Groups'
 
-    class Meta:
-        verbose_name = "Group"
-        verbose_name_plural = "Groups"
-
-    def __str__(self):
-        return self.name
+	def __str__(self):
+		return self.name

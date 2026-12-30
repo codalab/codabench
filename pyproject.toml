@@ -58,7 +58,7 @@ dependencies = [
     "requests==2.34.2",
     "drf-extra-fields==3.7.0",
     "drf-spectacular>=0.28.0,<0.29",
-    "loguru>=0.7.3,<0.8",
+    "loguru==0.8.0",
     "tzdata>=2025.3",
     "setuptools==84.1",
     "pytz==2026.3.post1",
@@ -83,13 +83,63 @@ build-backend = "uv_build"
 dev = [
     "django-querycount==0.7.0",
     "django-debug-toolbar==6.2.0",
-    "flake8==7.3.0",
     "pytest==9.1.1",
     "pytest-django==4.14.0",
+    "ruff>=0.17.8",
 ]
+
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "settings.develop"  # Just "settings" since pytest will be running from src/
 pythonpath = [".", "src", "src/apps"]
 testpaths = ["src"]  # Tell pytest to look for tests in src/
 addopts = "-v --tb=short --reuse-db"
 
+
+# Ruff settings
+[tool.ruff.lint]
+##########################################################################################
+## E501 = https://docs.astral.sh/ruff/rules/line-too-long/                              ##
+## F405 = https://docs.astral.sh/ruff/rules/possibly-undefined-name-with-star-import/   ##
+## F541 = https://docs.astral.sh/ruff/rules/f-string-missing-placeholders/              ##
+##########################################################################################
+
+ignore = ["E501", "F405", "F541"]
+
+
+[tool.ruff.format]
+docstring-code-format = true
+quote-style = "single"
+indent-style = "tab"
+
+[tool.ruff]
+fix = false
+exclude = ["**/migrations/*"]
+
+[tool.ruff.lint.per-file-ignores]
+"admin.py" = ["RUF012"]
+# TODO:  We need to manually remove and process all the errors bellow
+"src/*" = [
+    "BLE001",
+    "RUF012",
+    "SIM117",
+    "SIM102",
+    "DTZ002",
+    "PLW1508",
+    "RUF059",
+    "SIM118",
+    "RUF015",
+    "UP031",
+    "TRY002",
+    "B008",
+    "C401",
+    "C403",
+    "B018",
+    "TRY201",
+    "PLC0206",
+    "PIE794",
+    "PLW0406",
+    "SIM115",
+    "TRY401",
+    "C408",
+    "C419"
+]

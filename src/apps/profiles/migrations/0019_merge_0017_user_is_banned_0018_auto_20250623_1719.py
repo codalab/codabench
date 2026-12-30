@@ -4,11 +4,9 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0017_user_is_banned'),
-        ('profiles', '0018_auto_20250623_1719'),
+        ("profiles", "0017_user_is_banned"),
+        ("profiles", "0018_auto_20250623_1719"),
     ]
 
-    operations = [
-    ]
+    operations = []

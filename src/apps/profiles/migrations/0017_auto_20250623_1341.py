@@ -4,31 +4,29 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0016_deleteduser_user_id'),
+        ("profiles", "0016_deleteduser_user_id"),
     ]
 
     operations = [
         migrations.AlterModelManagers(
-            name='user',
-            managers=[
-            ],
+            name="user",
+            managers=[],
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='chahub_data_hash',
+            model_name="user",
+            name="chahub_data_hash",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='chahub_needs_retry',
+            model_name="user",
+            name="chahub_needs_retry",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='chahub_timestamp',
+            model_name="user",
+            name="chahub_timestamp",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='deleted',
+            model_name="user",
+            name="deleted",
         ),
     ]

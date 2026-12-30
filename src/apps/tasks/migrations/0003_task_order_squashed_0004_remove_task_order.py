@@ -4,12 +4,10 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
-    replaces = [('tasks', '0003_task_order'), ('tasks', '0004_remove_task_order')]
+    replaces = [("tasks", "0003_task_order"), ("tasks", "0004_remove_task_order")]
 
     dependencies = [
-        ('tasks', '0002_auto_20191203_1911'),
+        ("tasks", "0002_auto_20191203_1911"),
     ]
 
-    operations = [
-    ]
+    operations = []

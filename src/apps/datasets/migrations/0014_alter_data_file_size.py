@@ -4,15 +4,20 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('datasets', '0013_merge_0011_auto_20250623_1341_0012_delete_datagroup'),
+        ("datasets", "0013_merge_0011_auto_20250623_1341_0012_delete_datagroup"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='data',
-            name='file_size',
-            field=models.DecimalField(blank=True, decimal_places=2, help_text='Size in Bytes', max_digits=15, null=True),
+            model_name="data",
+            name="file_size",
+            field=models.DecimalField(
+                blank=True,
+                decimal_places=2,
+                help_text="Size in Bytes",
+                max_digits=15,
+                null=True,
+            ),
         ),
     ]

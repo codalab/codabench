@@ -4,15 +4,14 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0067_phase_is_phase_admin'),
+        ("competitions", "0067_phase_is_phase_admin"),
     ]
 
     operations = [
         migrations.RenameField(
-            model_name='phase',
-            old_name='is_phase_admin',
-            new_name='is_locked_phase',
+            model_name="phase",
+            old_name="is_phase_admin",
+            new_name="is_locked_phase",
         ),
     ]

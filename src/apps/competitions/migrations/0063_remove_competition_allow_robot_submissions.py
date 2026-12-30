@@ -4,14 +4,13 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0062_competition_enable_human_in_the_loop_and_more'),
+        ("competitions", "0062_competition_enable_human_in_the_loop_and_more"),
     ]
 
     operations = [
         migrations.RemoveField(
-            model_name='competition',
-            name='allow_robot_submissions',
+            model_name="competition",
+            name="allow_robot_submissions",
         ),
     ]

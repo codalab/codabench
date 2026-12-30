@@ -4,42 +4,41 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('tasks', '0004_task_shared_with'),
+        ("tasks", "0004_task_shared_with"),
     ]
 
     operations = [
         migrations.RemoveField(
-            model_name='solution',
-            name='chahub_data_hash',
+            model_name="solution",
+            name="chahub_data_hash",
         ),
         migrations.RemoveField(
-            model_name='solution',
-            name='chahub_needs_retry',
+            model_name="solution",
+            name="chahub_needs_retry",
         ),
         migrations.RemoveField(
-            model_name='solution',
-            name='chahub_timestamp',
+            model_name="solution",
+            name="chahub_timestamp",
         ),
         migrations.RemoveField(
-            model_name='solution',
-            name='deleted',
+            model_name="solution",
+            name="deleted",
         ),
         migrations.RemoveField(
-            model_name='task',
-            name='chahub_data_hash',
+            model_name="task",
+            name="chahub_data_hash",
         ),
         migrations.RemoveField(
-            model_name='task',
-            name='chahub_needs_retry',
+            model_name="task",
+            name="chahub_needs_retry",
         ),
         migrations.RemoveField(
-            model_name='task',
-            name='chahub_timestamp',
+            model_name="task",
+            name="chahub_timestamp",
         ),
         migrations.RemoveField(
-            model_name='task',
-            name='deleted',
+            model_name="task",
+            name="deleted",
         ),
     ]

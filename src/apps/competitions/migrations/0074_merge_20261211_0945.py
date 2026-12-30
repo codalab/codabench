@@ -4,11 +4,9 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0072_tagcategory_color'),
-        ('competitions', '0073_submission_pending_status_index'),
+        ("competitions", "0072_tagcategory_color"),
+        ("competitions", "0073_submission_pending_status_index"),
     ]
 
-    operations = [
-    ]
+    operations = []

@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('tasks', '0006_merge_20251212_0942'),
+        ("tasks", "0006_merge_20251212_0942"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='task',
-            name='content_updated_when',
+            model_name="task",
+            name="content_updated_when",
             field=models.DateTimeField(blank=True, null=True),
         ),
     ]
