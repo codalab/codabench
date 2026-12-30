@@ -3,7 +3,7 @@ import toml
 from loguru import logger
 from playwright.sync_api import expect, Page
 import random
-
+import pytest
 
 def randomNumber():
     return str(random.randint(0, 1000))
@@ -19,7 +19,7 @@ db_user = data["database"]["user"]
 db_name = data["database"]["name"]
 db_password = data["database"]["password"]
 
-
+@pytest.mark.xdist_group(name="account-creation")
 def test_FailedAccountCreationUsername(page: Page):
     page.goto("/")
     page.get_by_role("link", name="Sign-up").click()
@@ -37,7 +37,7 @@ def test_FailedAccountCreationUsername(page: Page):
         page.get_by_text("Username can only contain lowercase letters,")
     ).to_be_visible()
 
-
+@pytest.mark.xdist_group(name="account-creation")
 def test_account_creation(page: Page):
     page.goto("/")
     page.get_by_role("link", name="Sign-up").click()
@@ -89,7 +89,7 @@ def activate_account():
                 if str(row) not in "(True,)":
                     assert 0, "Activation unsuccesful"
 
-
+@pytest.mark.xdist_group(name="account-creation")
 def test_loginIntoActivatedAccount(page: Page):
     activate_account()
     page.goto("/")
