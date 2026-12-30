@@ -2,7 +2,6 @@ import time
 
 import requests
 
-
 RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
 
 # These worker status updates are safe to repeat at the application level.

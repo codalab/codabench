@@ -12,6 +12,7 @@ from loguru._better_exceptions import ExceptionFormatter
 log_level = os.environ.get("LOG_LEVEL", "INFO")
 serialized = os.environ.get("SERIALIZED", "false")
 
+
 # -----------------------------------------------------------------------------
 # This file will allow us to replace the Django default logger with loguru
 # -----------------------------------------------------------------------------
@@ -71,6 +72,7 @@ class RepeatMessageHandler:
             self._previous_args.clear()
         else:
             self._previous_args.append(args)
+
 
 # Helps colorize json logs
 def colorize_run_args(json_str):

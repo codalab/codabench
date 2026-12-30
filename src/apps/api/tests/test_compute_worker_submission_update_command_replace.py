@@ -6,7 +6,7 @@ import sys
 import types
 from pathlib import Path
 from unittest import mock
-
+from django.test import TestCase
 import pytest
 import requests
 
@@ -288,7 +288,7 @@ def _stub_modules():
 	return {
 		'docker': module('docker', APIClient=mock.MagicMock()),
 		"podman": module("podman", PodmanClient=mock.MagicMock()),
-		'websockets': module('websockets', connect=mock.MagicMock()),
+		"websockets": module("websockets", connect=mock.MagicMock(), ConnectionClosedError=mock.MagicMock(), exceptions=mock.MagicMock()),
 		'rich': module('rich', pretty=rich_pretty, progress=rich_progress),
 		'rich.pretty': rich_pretty,
 		'rich.progress': rich_progress,
@@ -722,3 +722,17 @@ def test_secret_is_masked_in_logged_payload():
 	masked = cw.mask_secret({'secret': 'top-secret', 'status': 'Running'})
 
 	assert masked == {'secret': '********', 'status': 'Running'}
+
+
+class LegacyConverterCommandTests(TestCase):
+    def test_ingestion_command_is_converted_correctly(self):
+        cw = load_compute_worker()
+        v15 = 'python $ingestion_program/ingestion.py $input $output $ingestion_program $submission_program'
+        v2 = 'python /app/program/ingestion.py /app/input_data /app/output /app/program /app/ingested_program'
+        assert cw.replace_legacy_metadata_command(command=v15, kind='ingestion_program', is_scoring=False) == v2
+
+    def test_scoring_command_is_converted_correctly(self):
+        cw = load_compute_worker()
+        v15 = 'python $program/score.py $input $output'
+        v2 = 'python /app/program/score.py /app/input /app/output'
+        assert cw.replace_legacy_metadata_command(command=v15, kind='scoring_program', is_scoring=False) == v2

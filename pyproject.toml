@@ -87,6 +87,7 @@ dev = [
     "pytest-django==4.14.0",
     "ruff>=0.17.8",
 ]
+
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "settings.develop"  # Just "settings" since pytest will be running from src/
 pythonpath = [".", "src", "src/apps"]

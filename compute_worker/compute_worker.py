@@ -1,45 +1,44 @@
 import asyncio
+import functools
 import glob
 import hashlib
+import http.server
 import json
 import os
-import functools
-import http.server
-import socketserver
-import threading
-import traceback
 import shutil
 import signal
 import socket
-import tempfile
-import time
-import uuid
-import requests
-import websockets
-import yaml
-import podman
-import docker
+import socketserver
 import sys  # This is only needed for the pytests to pass
+import tempfile
+import threading
+import time
+import traceback
+import uuid
 from shutil import make_archive
+from typing import ClassVar
 from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import urlretrieve
-from zipfile import ZipFile, BadZipFile
-from urllib3 import Retry
+from zipfile import BadZipFile, ZipFile
 
+import docker
+import podman
+import requests
+import websockets
+import yaml
+from billiard.exceptions import SoftTimeLimitExceeded
+from celery import Celery, shared_task, signals, utils
+from kombu import Exchange, Queue
+from logs_loguru import colorize_run_args, configure_logging
+from loguru import logger
+from rich.pretty import pprint
 from submission_update import (
     patch_submission,
     request_with_retry,
     should_retry_submission_status,
 )
-
-from rich.pretty import pprint
-from kombu import Queue, Exchange
-from celery import Celery, shared_task, utils, signals
-from billiard.exceptions import SoftTimeLimitExceeded
-
-from logs_loguru import configure_logging, colorize_run_args
-from loguru import logger
+from urllib3 import Retry
 
 sys.path.append("/app/src/settings/")
 
@@ -81,7 +80,7 @@ class Settings:
             logger.warning(f"Failed to parse boolean from '{val}'")
             return val
 
-        except Exception as e:
+        except Exception as e: # noqa: BLE001
             logger.warning(f"Failed to parse boolean from '{val}': {e}")
             return val
 
@@ -93,13 +92,11 @@ class Settings:
     CACHE_DIR = os.path.join(BASE_DIR, "cache")
 
     # Constants
-    DOCKER = "docker"
-    PODMAN = "podman"
-
-    # Defaults
-    DEFAULT_SOCKETS = {
-        DOCKER: "unix:///var/run/docker.sock",
-        PODMAN: "unix:///run/user/1000/podman/podman.sock",
+    DOCKER: ClassVar[str] = "docker"
+    PODMAN: ClassVar[str] = "podman"
+    DEFAULT_SOCKETS: ClassVar[dict[str, str]] = {
+        "docker": "unix:///var/run/docker.sock",
+        "podman": "unix:///run/user/1000/podman/podman.sock",
     }
 
     # env variables
@@ -110,7 +107,7 @@ class Settings:
     CONTAINER_ENGINE_EXECUTABLE = get("CONTAINER_ENGINE_EXECUTABLE", DOCKER).lower()
     GPU_DEVICE = get("GPU_DEVICE", "nvidia.com/gpu=all")
 
-    CONTAINER_SOCKET = get("CONTAINER_SOCKET", DEFAULT_SOCKETS.get(CONTAINER_ENGINE_EXECUTABLE))
+    CONTAINER_SOCKET = get("CONTAINER_SOCKET", DEFAULT_SOCKETS[CONTAINER_ENGINE_EXECUTABLE])
 
     COMPETITION_CONTAINER_NETWORK_MODE = get("COMPETITION_CONTAINER_NETWORK_MODE", "bridge").lower()
     COMPETITION_CONTAINER_HTTP_PROXY = get("COMPETITION_CONTAINER_HTTP_PROXY", "")
@@ -240,11 +237,11 @@ def mask_secret(data):
         return {**data, "secret": "********"}
     return data
 
+
 # Defining Websocket errors so that we can re-use them easily later
 websocket_errors = (
     socket.gaierror,
     TimeoutError,
-    websockets.WebSocketException,
     websockets.ConnectionClosedError,
     ConnectionRefusedError,
     OSError,
@@ -263,6 +260,7 @@ container_errors = (
     podman.errors.ContainerError,
     podman.errors.NotFound,
 )
+
 
 # -----------------------------------------------
 # Local setups where public S3 URLs are not directly reachable from workers
@@ -309,21 +307,20 @@ def run_wrapper(run_args):
         run.prepare()
         run.start()
 
-        if run.is_scoring:
-            if run.human_in_the_loop:
-                run._update_status(SubmissionStatus.AWAITING_VALIDATION)
+        if run.is_scoring and run.human_in_the_loop:
+            run._update_status(SubmissionStatus.AWAITING_VALIDATION)
 
-                if not run.wait_for_human_validation():
-                    raise SubmissionException(
-                        f"HITL: submission {run.submission_id} rejected by the compute node operator."
-                    )
+            if not run.wait_for_human_validation():
+                raise SubmissionException(
+                    f"HITL: submission {run.submission_id} rejected by the compute node operator."
+                )
 
-                if run.pending_detailed_results:
-                    asyncio.run(
-                        run.send_detailed_results(
-                            run.pending_detailed_results
-                        )
+            if run.pending_detailed_results:
+                asyncio.run(
+                    run.send_detailed_results(
+                        run.pending_detailed_results
                     )
+                )
 
         run.push_output()
 
@@ -376,7 +373,7 @@ def run_wrapper(run_args):
     finally:
         try:
             run.push_logs()
-        except Exception:
+        except Exception: # noqa: BLE001
             logger.exception("push_logs failed")
 
         run.clean_up()
@@ -622,7 +619,7 @@ class Run:
                     logger.warning(timeout_error_message)
             await asyncio.sleep(5)
             file_path = self.get_detailed_results_file_path()
-        else:
+        else: # noqa: PLW0120
             # make sure we always send the final version of the file
             if file_path:
                 if self.human_in_the_loop:
@@ -635,7 +632,7 @@ class Run:
         """
         if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
             try:
-                for kind, logs in (self.logs or {}).items():
+                for logs in (self.logs or {}).values():
                     for stream_key in ("stdout", "stderr"):
                         entry = logs.get(stream_key) if isinstance(logs, dict) else None
                         if not entry:
@@ -644,14 +641,14 @@ class Run:
                         data = entry.get("data") or b""
                         if location:
                             self._put_file(location, raw_data=data)
-            except Exception as e:
+            except Exception as e: # noqa: BLE001
                 logger.exception(f"Failed best-effort log upload: {e}")
 
         else:
             try:
                 logs_path = os.path.join(self.root_dir, "logs")
                 with open(logs_path, "w") as f:
-                    for kind, logs in (self.logs or {}).items():
+                    for logs in (self.logs or {}).values():
                         for stream_key in ("stdout", "stderr"):
                             entry = logs.get(stream_key) if isinstance(logs, dict) else None
                             if not entry:
@@ -660,7 +657,7 @@ class Run:
                             data = entry.get("data") or b""
                             if location:
                                 f.write(str(data))
-            except Exception as e:
+            except Exception as e: # noqa: BLE001
                 logger.exception(f"Failed best-effort log file creation: {e}")
 
     def get_detailed_results_file_path(self):
@@ -836,12 +833,10 @@ class Run:
                                 f"Pull for {image_name} failed! Contact the Organizer(s) for more details."
                             )
                         else:
-                            raise DockerImagePullException(
-                                    f"Pull for {image_name} failed! Check the logs for more information"
-                                )
+                            raise DockerImagePullException(f"Pull for {image_name} failed! Check the logs for more information")
                     else:
                         logger.warning("Failed. Retrying in 5 seconds...")
-                        time.sleep(5) # Wait 5 seconds before retrying
+                        time.sleep(5)  # Wait 5 seconds before retrying
         else:
             logger.opt(colors=True).info("<magenta>COMPETITION_ALLOW_IMAGE_PULL</> is set to False, using local image if it exists")
             try:
@@ -849,14 +844,14 @@ class Run:
                     logger.warning("Image found, continuing")
                 else:
                     logger.error("Image not found, aborting")
-            except container_errors as e:
-                raise DockerImagePullException(f"Pull for {image_name} failed! COMPETITION_ALLOW_IMAGE_PULL is set to False, make sure the image is available locally")
+            except container_errors:
                 docker_pull_fail_data = {
                             "type": "Docker_Image_Pull_Fail",
                             "error_message": "COMPETITION_ALLOW_IMAGE_PULL set to False but image is not present locally",
                             "is_scoring": self.is_scoring,
                 }
                 self._update_submission(docker_pull_fail_data)
+                raise DockerImagePullException(f"Pull for {image_name} failed! COMPETITION_ALLOW_IMAGE_PULL is set to False, make sure the image is available locally")
 
 
     async def _send_data_through_socket(self, error_message):
@@ -916,7 +911,7 @@ class Run:
         else:
             if not os.path.exists(self.bundle_dir):
                 os.mkdir(self.bundle_dir)
-            bundle_file = tempfile.NamedTemporaryFile(
+            bundle_file = tempfile.NamedTemporaryFile( # noqa: SIM115
                 dir=self.bundle_dir, delete=False
             ).name
 
@@ -951,7 +946,6 @@ class Run:
         self,
         container_name: str,
         command: str,
-        volumes_host: list,
         volumes_config: dict
     ):
         """
@@ -1057,10 +1051,6 @@ class Run:
         # Creating this and setting 2 values to None in case there is not enough time for the worker to get logs, otherwise we will have errors later on
         logs_Unified = [None, None]
 
-        # To store on-going logs and avoid empty logs returning to the platform
-        stdout_chunks = []
-        stderr_chunks = []
-
         # Create a websocket to send the logs in real time to the codabench instance
         # We need to set a timeout for the websocket connection otherwise the program will get stuck if he websocket does not connect.
         websocket = None
@@ -1069,11 +1059,11 @@ class Run:
         if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
             try:
                 websocket_url = f"{self.websocket_url}?kind={kind}"
-                logger.debug(f"Connecting to {websocket_url} for container {str(container.id)}")
+                logger.debug(f"Connecting to {websocket_url} for container {container.id!s}")
                 websocket = await asyncio.wait_for(
                     websockets.connect(websocket_url), timeout=10.0
                 )
-                logger.debug(f"connected to {websocket_url} for container {str(container.id)}")
+                logger.debug(f"connected to {websocket_url} for container {container.id!s}")
 
             except websocket_errors as e:
                 logger.error(
@@ -1106,7 +1096,6 @@ class Run:
                         while True:
                             # Output
                             if next(container_LogsDemux[0]) is not None:
-                                stdout_chunks.append(next(container_LogsDemux[0]).decode())
                                 logger.opt(raw=True, colors=True).info("<blue>+" + str(round(time.time() - start_time, 1)) + "s | </>" + next(container_LogsDemux[0]).decode())
                                 if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
                                     try:
@@ -1122,7 +1111,6 @@ class Run:
                         # Podman
                         if container_LogsDemux[0] is not None:
                             for log in container_LogsDemux[0]:
-                                stdout_chunks.append(log.decode())
                                 logger.opt(raw=True, colors=True).info("<blue>+" + str(round(time.time() - start_time, 1)) + "s | </>" + log.decode())
                                 if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
                                     try:
@@ -1140,7 +1128,7 @@ class Run:
             logger.error(e)
         except StopIteration:
             pass
-        except Exception as e:
+        except Exception as e: # noqa: BLE001
             logger.error(
                 f"There was an error while starting the container and getting the logs: {e}"
             )
@@ -1152,8 +1140,7 @@ class Run:
             # Gets the logs of the container, sperating stdout and stderr (first and second position) thanks for demux=True
             # To store on-going logs and avoid empty logs returning to the platform
             # Make sure these are empty since we are appending again later on
-            stdout_chunks = []
-            stderr_chunks = []
+
             # The Docker and Podman libraries do not return the same type of object
             if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
                 return_Code = client.containers.get(container.name).wait()
@@ -1168,11 +1155,7 @@ class Run:
             if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
                 logs_Unified = (container_LogsDemux[0], container_LogsDemux[1])
             else:
-                for log in container_LogsDemux[0]:
-                    stdout_chunks.append(log)
-                for log in container_LogsDemux[1]:
-                    stderr_chunks.append(log)
-                logs_Unified = (b''.join(stdout_chunks), b''.join(stderr_chunks))
+                logs_Unified = (b''.join(container_LogsDemux[0]), b''.join(container_LogsDemux[1]))
 
             if not Settings.COMPUTE_WORKER_DISABLE_LOG_UPLOAD:
                 logger.debug(
@@ -1186,7 +1169,7 @@ class Run:
                         logger.error(e)
             client.containers.get(container.name).remove(v=True, force=True)
 
-            logger.debug(f"Container {container.id} exited with status code : {str(return_Code['StatusCode'])}")
+            logger.debug(f"Container {container.id} exited with status code : {return_Code['StatusCode']!s}")
 
         except container_requests_errors as e:
             logger.error(e)
@@ -1275,7 +1258,7 @@ class Run:
 
         # Reading metadata file to find command.
         # Raise error if command is not found for ingestion or scoring
-        with open(os.path.join(program_dir, metadata_path), "r") as metadata_file:
+        with open(os.path.join(program_dir, metadata_path), "r") as metadata_file:  # noqa : ASYNC230
             command = None
             try:
                 metadata = yaml.safe_load(metadata_file.read())
@@ -1350,14 +1333,13 @@ class Run:
         container = self._create_container(
             container_name=container_name,
             command=command,
-            volumes_host=volumes_host,
             volumes_config=volumes_config
         )
 
         # This runs the container engine command and asynchronously passes data back via websocket
         try:
             return await self._run_container_engine_cmd(container, kind=kind)
-        except Exception as e:
+        except Exception as e: # noqa: BLE001
             logger.exception("Program directory execution failed")
             raise SubmissionException(str(e))
 
@@ -1379,7 +1361,7 @@ class Run:
             else:
                 retries += 1
                 if retries >= max_retries:
-                    raise Exception("ZIP file is corrupted or incomplete.")
+                    raise SubmissionException("ZIP file is corrupted or incomplete.")
                 else:
                     logger.info("Failed. Retrying in 30 seconds...")
                     time.sleep(30)  # Wait 30 seconds before retrying
@@ -1388,7 +1370,7 @@ class Run:
         """Send the file in the storage."""
         url = rewrite_bundle_url_if_needed(url)
         if file and raw_data:
-            raise Exception("Cannot put both a file and raw_data")
+            raise SubmissionException("Cannot put both a file and raw_data")
 
         headers = {
             # For Azure only, other systems ignore these headers
@@ -1399,7 +1381,7 @@ class Run:
             headers["Content-Type"] = content_type
         if file:
             logger.info(f"Putting file {file} in {url}")
-            data = open(file, "rb")
+            data = open(file, "rb") # noqa: SIM115
             headers["Content-Length"] = str(os.path.getsize(file))
         elif raw_data is not None:
             logger.info(f"Putting raw data {raw_data} in {url}")
@@ -1414,6 +1396,8 @@ class Run:
             data=data,
             headers=headers,
         )
+        if file:
+            data.close()
         logger.info(
             f"\n *** PUT RESPONSE: *** \n response: {resp} \n content: {resp.content}"
         )
@@ -1626,7 +1610,7 @@ class Run:
             if pending:
                 try:
                     loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-                except Exception:
+                except Exception: # noqa: BLE001
                     logger.error(Exception)
 
             # Close loop

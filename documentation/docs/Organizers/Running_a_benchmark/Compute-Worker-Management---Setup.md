@@ -3,6 +3,8 @@ Compute workers are simply machines that are able to accept/send celery messages
 You can find these images [here](https://hub.docker.com/r/codalab/codabench-compute-worker/tags)
 
 ## Requirements
+Due to the nature of compute workers running code from participants, we recommend using Podman/Quadlet because of their default rootless behaviour.
+
 === "Docker rootful"
     ### Docker
     Steps:
@@ -123,9 +125,9 @@ Make a file `.env` and put this in it:
     #######################################################################
     #                       Connection URL                                #
     #######################################################################
-    BROKER_URL=pyamqp://<>:<>@www.codabench.org:5672/<>
+    COMPUTE_WORKER_RABBIT_URL=pyamqp://<>:<>@www.codabench.org:5672/<>
     # If SSL isn't enabled, then comment or remove the following line
-    BROKER_USE_SSL=True
+    COMPUTE_WORKER_USE_SSL=True
 
     #######################################################################
     #                       Temporary Storage                             #
@@ -179,9 +181,9 @@ Make a file `.env` and put this in it:
     #######################################################################
     #                       Connection URL                                #
     #######################################################################
-    BROKER_URL=pyamqp://<>:<>@www.codabench.org:5672/<>
+    COMPUTE_WORKER_RABBIT_URL=pyamqp://<>:<>@www.codabench.org:5672/<>
     # If SSL isn't enabled, then comment or remove the following line
-    BROKER_USE_SSL=True
+    COMPUTE_WORKER_USE_SSL=True
 
     #######################################################################
     #                       Temporary Storage                             #
