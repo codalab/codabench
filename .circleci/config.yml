@@ -62,7 +62,7 @@ jobs:
 
       - run:
           name: "Tests: Run unit/integration tests (excluding e2e)"
-          command: docker compose exec -e CELERY_TASK_ALWAYS_EAGER=True django py.test src/
+          command: docker compose exec -e CELERY_TASK_ALWAYS_EAGER=True django pytest -n auto src/
 
       - store_artifacts:
           path: tests/test-results
