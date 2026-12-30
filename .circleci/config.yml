@@ -123,7 +123,7 @@ jobs:
           name: "Tests: Run end-to-end (E2E) tests"
           command: |
             docker compose exec django python ./manage.py createsuperuser --no-input
-            cd tests && $HOME/.local/bin/uv run pytest -n 4 test_auth.py test_account_creation.py test_competition.py test_submission.py
+            cd tests && $HOME/.local/bin/uv run pytest test_auth.py && $HOME/.local/bin/uv run pytest -n 4 test_account_creation.py test_competition.py test_submission.py
           no_output_timeout: 30m
 
 
