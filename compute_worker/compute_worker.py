@@ -1178,7 +1178,7 @@ class Run:
         finally:
             try:
                 # Last chance of removing container
-                client.container.get(container.name).remove(v=True, force=True)
+                client.containers.get(container.name).remove(v=True, force=True)
             except container_errors:
                 pass
 
