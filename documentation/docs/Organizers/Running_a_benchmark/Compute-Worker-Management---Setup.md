@@ -158,6 +158,9 @@ Make a file `.env` and put this in it:
     # This option requires only having one compute worker for ingestion
     # and scoring.
     #COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD=False
+    # Permission of the model_cache folder mounted inside the container
+    # Possible options are rw (read-write) or ro (read-only)
+    #COMPETITION_CONTAINER_MODEL_CACHE_PERMISSION=ro
 
     #COMPUTE_WORKER_NO_CLEANUP=False
 
