@@ -180,9 +180,9 @@ configure_logging(Settings.LOG_LEVEL, Settings.SERIALIZED)
 # Initialize Docker or Podman depending on .env
 # -----------------------------------------------
 logger.opt(colors=True).info(
-	f'Using <magenta>{Settings.CONTAINER_ENGINE_EXECUTABLE}</> '
-	f'{"<magenta>with GPU capabilities:</> " + Settings.GPU_DEVICE if Settings.USE_GPU else "<magenta>without GPU capabilities</>"}. '
-	f'Network Mode for the competition container is set to <magenta>{Settings.COMPETITION_CONTAINER_NETWORK_MODE}</>'
+	f'Using <fg #C600FF>{Settings.CONTAINER_ENGINE_EXECUTABLE}</> '
+	f'{"<fg #C600FF>with GPU capabilities:</> " + Settings.GPU_DEVICE if Settings.USE_GPU else "<fg #C600FF>without GPU capabilities</>"}. '
+	f'Network Mode for the competition container is set to <fg #C600FF>{Settings.COMPETITION_CONTAINER_NETWORK_MODE}</>'
 )
 if Settings.COMPUTE_WORKER_DISABLE_PREDICTION_UPLOAD:
 	logger.warning(
@@ -301,8 +301,8 @@ def run_wrapper(run_args):
 	logger.info(f'Received run arguments: \n {colorize_run_args(json.dumps(run_args))}')
 	logger.opt(colors=True).info(
 		'HITL configuration : '
-		f'task=<green>{run_args.get("human_in_the_loop", False)}</> '
-		f'compute_worker=<green>{Settings.HUMAN_IN_THE_LOOP}</>'
+		f'task=<fg #18DE25>{run_args.get("human_in_the_loop", False)}</> '
+		f'compute_worker=<fg #18DE25>{Settings.HUMAN_IN_THE_LOOP}</>'
 	)
 
 	run = Run(run_args)
@@ -825,7 +825,7 @@ class Run:
 				raise
 
 	def _get_container_image(self, image_name):
-		logger.opt(colors=True).info(f'Running pull for image: <cyan>{image_name}</>')
+		logger.opt(colors=True).info(f'Running pull for image: <fg #00FFFB>{image_name}</>')
 		retries, max_retries = (0, 3)
 		if Settings.COMPETITION_ALLOW_IMAGE_PULL:
 			while retries < max_retries:
@@ -862,7 +862,7 @@ class Run:
 						time.sleep(5)  # Wait 5 seconds before retrying
 		else:
 			logger.opt(colors=True).info(
-				'<magenta>COMPETITION_ALLOW_IMAGE_PULL</> is set to False, using local image if it exists'
+				'<fg #C600FF>COMPETITION_ALLOW_IMAGE_PULL</> is set to False, using local image if it exists'
 			)
 			try:
 				if client.images.get(image_name):
@@ -925,7 +925,7 @@ class Run:
 
 		:returns zip file path"""
 		logger.opt(colors=True).info(
-			f'Getting bundle <fg #FFA700>{url}</> to unpack @ <fg #FFA700>{destination}</>'
+			f'Getting bundle <fg #FFA700>{url}</> to unpack @ <fg #F0B8FF>{destination}</>'
 		)
 		download_needed = True
 
@@ -1043,7 +1043,7 @@ class Run:
 
 		if Settings.USE_GPU:
 			logger.opt(colors=True).info(
-				'<magenta>Running the container with GPU capabilities</>'
+				'<fg #C600FF>Running the container with GPU capabilities</>'
 			)
 			if Settings.CONTAINER_ENGINE_EXECUTABLE == 'docker':
 				container_creation_args['device_requests'] = [
@@ -1057,10 +1057,14 @@ class Run:
 
 		# Creating container
 		try:
+			client.containers.get(container_name)
+			logger.warning("Found existing container, killing and removing  it")
+			client.containers.get(container_name).remove(force=True, v=True)
 			container = client.containers.create(**container_creation_args)
-
+		except container_errors:
+			container = client.containers.create(**container_creation_args)
 			logger.debug('Created container: ' + str(container))
-		except container_errors as e:
+		except container_errors as e: # noqa: B025
 			logger.error(f'Error {e}')
 			raise SubmissionException(str(e))
 
@@ -1132,7 +1136,7 @@ class Run:
 							# Output
 							if next(container_LogsDemux[0]) is not None:
 								logger.opt(raw=True, colors=True).info(
-									'<blue>+'
+									'<fg #008CFF>+'
 									+ str(round(time.time() - start_time, 1))
 									+ 's | </>'
 									+ next(container_LogsDemux[0]).decode()
@@ -1159,7 +1163,7 @@ class Run:
 						if container_LogsDemux[0] is not None:
 							for log in container_LogsDemux[0]:
 								logger.opt(raw=True, colors=True).info(
-									'<blue>+'
+									'<fg #008CFF>+'
 									+ str(round(time.time() - start_time, 1))
 									+ 's | </>'
 									+ log.decode()
@@ -1492,7 +1496,7 @@ class Run:
 			)
 			duration = time.time() - start_time
 			logger.opt(colors=True).info(
-				f'Time needed to zip archive: <blue>{duration} seconds</>'
+				f'Time needed to zip archive: <fg #008CFF>{duration} seconds</>'
 			)
 			if is_valid_zip(zip_path):  # Check zip integrity
 				self._put_file(url, file=zip_path)  # Send the file
@@ -1647,7 +1651,7 @@ class Run:
 					zip_file = self._get_bundle(url, path, cache=cache_this_bundle)
 					sha256_checksum = file_checksum(zip_file, 'sha256')
 					logger.opt(colors=True).info(
-						f'<magenta>{path}</> has a <magenta>SHA256</> checksum of <magenta>{sha256_checksum}</>'
+						f'<fg #F0B8FF>{path}</> has a <u>SHA256</> checksum of <fg #C600FF>{sha256_checksum}</>'
 					)
 
 				# Computing checksum of the submission file during ingestion run
@@ -1656,7 +1660,7 @@ class Run:
 					# a solution, or maybe match them against other submissions later
 					md5_checksum = file_checksum(zip_file, 'md5')
 					logger.opt(colors=True).info(
-						f'<magenta>{path}</> has a <magenta>MD5</> checksum of <magenta>{md5_checksum}</>'
+						f'<fg #F0B8FF>{path}</> has a <u>MD5</> checksum of <fg #C600FF>{md5_checksum}</>'
 					)
 					self._update_submission({'md5': md5_checksum})
 
@@ -1761,7 +1765,7 @@ class Run:
 
 			for container in containers_to_kill:
 				try:
-					client.containers.get(container.name).remove(v=True, force=True)
+					client.containers.get(container).remove(v=True, force=True)
 				except container_errors as e:
 					logger.error(
 						f'There was a problem killing {containers_to_kill}: {e}'
@@ -1812,7 +1816,7 @@ class Run:
 					else:
 						containers_to_kill = self.scoring_program_container_name
 					try:
-						containers_to_kill.remove(v=True, force=True)
+						client.containers.get(containers_to_kill).remove(v=True, force=True)
 					except container_errors as e:
 						logger.error(
 							f'There was a problem killing {containers_to_kill}: {e}'
