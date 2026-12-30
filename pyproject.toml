@@ -101,8 +101,8 @@ addopts = "-v --tb=short --reuse-db"
 ## F405 = https://docs.astral.sh/ruff/rules/possibly-undefined-name-with-star-import/   ##
 ## F541 = https://docs.astral.sh/ruff/rules/f-string-missing-placeholders/              ##
 ##########################################################################################
-# TODO:  We need to manually remove and process all the errors starting from BLE001
-ignore = ["E501", "F405", "F541", "BLE001", "RUF012", "SIM117", "SIM102", "DTZ002", "PLW1508", "RUF059", "SIM118", "RUF015", "UP031", "TRY002", "B008", "C401", "C403", "B018", "TRY201", "PLC0206", "PIE794", "PLW0406", "SIM115", "TRY401", "C408", "C419"]
+
+ignore = ["E501", "F405", "F541"]
 
 
 [tool.ruff.format]
@@ -116,3 +116,29 @@ exclude = ["**/migrations/*"]
 
 [tool.ruff.lint.per-file-ignores]
 "admin.py" = ["RUF012"]
+# TODO:  We need to manually remove and process all the errors starting from BLE001
+"src/*" = [
+    "BLE001",
+    "RUF012",
+    "SIM117",
+    "SIM102",
+    "DTZ002",
+    "PLW1508",
+    "RUF059",
+    "SIM118",
+    "RUF015",
+    "UP031",
+    "TRY002",
+    "B008",
+    "C401",
+    "C403",
+    "B018",
+    "TRY201",
+    "PLC0206",
+    "PIE794",
+    "PLW0406",
+    "SIM115",
+    "TRY401",
+    "C408",
+    "C419"
+]
