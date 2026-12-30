@@ -4,14 +4,13 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('leaderboards', '0003_leaderboard_hidden'),
+        ("leaderboards", "0003_leaderboard_hidden"),
     ]
 
     operations = [
         migrations.RemoveField(
-            model_name='leaderboard',
-            name='competition',
+            model_name="leaderboard",
+            name="competition",
         ),
     ]

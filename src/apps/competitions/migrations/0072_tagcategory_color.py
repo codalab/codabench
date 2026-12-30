@@ -5,15 +5,23 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0071_merge_20261113_1233'),
+        ("competitions", "0071_merge_20261113_1233"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='tagcategory',
-            name='color',
-            field=models.CharField(default='#f1f4f7', max_length=7, validators=[django.core.validators.RegexValidator(message='Color must be a valid hex code (e.g. #2185d0).', regex='^#[0-9A-Fa-f]{6}$')]),
+            model_name="tagcategory",
+            name="color",
+            field=models.CharField(
+                default="#f1f4f7",
+                max_length=7,
+                validators=[
+                    django.core.validators.RegexValidator(
+                        message="Color must be a valid hex code (e.g. #2185d0).",
+                        regex="^#[0-9A-Fa-f]{6}$",
+                    )
+                ],
+            ),
         ),
     ]

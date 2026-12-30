@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0022_customgroup'),
+        ("profiles", "0022_customgroup"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='user',
-            name='rabbitmq_queue_limit',
+            model_name="user",
+            name="rabbitmq_queue_limit",
             field=models.PositiveIntegerField(blank=True, default=10),
         ),
     ]

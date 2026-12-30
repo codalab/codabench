@@ -2,4 +2,4 @@ from django.apps import AppConfig
 
 
 class AnnouncementsConfig(AppConfig):
-    name = 'announcements'
+	name = 'announcements'

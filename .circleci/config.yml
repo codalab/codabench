@@ -8,26 +8,10 @@ jobs:
     steps:
       - checkout
       - run:
-          name: "Setup: Copy environment variables"
+          name: "Lint: check code style with ruff"
           command: |
-            cp .env_circleci .env
-            cp my-postgres_sample.conf my-postgres.conf
-            cp develop.yml compose.override.yml
-
-      - run:
-          name: "Setup: Create directories for MinIO (cannot be made by docker for some reason)"
-          command: |
-            mkdir -p var/minio/public
-            mkdir -p var/minio/private
-
-      - run:
-          name: "Docker: Build containers and collect static files"
-          command: |
-            docker compose up -d
-
-      - run:
-          name: "Lint: Check code style with flake8"
-          command: docker compose exec django flake8 src/
+            curl -LsSf https://astral.sh/uv/install.sh | sh
+            $HOME/.local/bin/uv run ruff check src/
 
   unit_tests:
     machine:

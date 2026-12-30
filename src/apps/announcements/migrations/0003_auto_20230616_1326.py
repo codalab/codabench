@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('announcements', '0002_auto_20230615_2012'),
+        ("announcements", "0002_auto_20230615_2012"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='newspost',
-            name='link',
+            model_name="newspost",
+            name="link",
             field=models.URLField(blank=True),
         ),
     ]

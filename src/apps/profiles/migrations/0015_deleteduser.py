@@ -4,19 +4,26 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0014_auto_20241120_1607'),
+        ("profiles", "0014_auto_20241120_1607"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='DeletedUser',
+            name="DeletedUser",
             fields=[
-                ('id', models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('username', models.CharField(max_length=255)),
-                ('email', models.EmailField(max_length=254)),
-                ('deleted_at', models.DateTimeField(auto_now_add=True)),
+                (
+                    "id",
+                    models.AutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                ("username", models.CharField(max_length=255)),
+                ("email", models.EmailField(max_length=254)),
+                ("deleted_at", models.DateTimeField(auto_now_add=True)),
             ],
         ),
     ]

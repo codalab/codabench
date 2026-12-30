@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0065_submission_resubmitted_from'),
+        ("competitions", "0065_submission_resubmitted_from"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='phase',
-            name='is_parallel',
+            model_name="phase",
+            name="is_parallel",
             field=models.BooleanField(default=False),
         ),
     ]

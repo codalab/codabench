@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('leaderboards', '0007_auto_20201110_1731'),
+        ("leaderboards", "0007_auto_20201110_1731"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='column',
-            name='precision',
+            model_name="column",
+            name="precision",
             field=models.IntegerField(default=2),
         ),
     ]

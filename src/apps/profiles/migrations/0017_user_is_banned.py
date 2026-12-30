@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0016_deleteduser_user_id'),
+        ("profiles", "0016_deleteduser_user_id"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='user',
-            name='is_banned',
+            model_name="user",
+            name="is_banned",
             field=models.BooleanField(default=False),
         ),
     ]

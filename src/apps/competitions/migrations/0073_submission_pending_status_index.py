@@ -3,29 +3,28 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     atomic = False
 
     dependencies = [
-        ('competitions', '0072_submission_active_created_index'),
+        ("competitions", "0072_submission_active_created_index"),
     ]
 
     operations = [
         AddIndexConcurrently(
-            model_name='submission',
+            model_name="submission",
             index=models.Index(
-                fields=['status'],
+                fields=["status"],
                 condition=models.Q(
                     is_soft_deleted=False,
                     status__in=[
-                        'Submitting',
-                        'Submitted',
-                        'Preparing',
-                        'Running',
-                        'Scoring',
+                        "Submitting",
+                        "Submitted",
+                        "Preparing",
+                        "Running",
+                        "Scoring",
                     ],
                 ),
-                name='sub_pending_status_idx',
+                name="sub_pending_status_idx",
             ),
         ),
     ]

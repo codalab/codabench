@@ -4,74 +4,73 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0058_phase_hide_prediction_output'),
+        ("competitions", "0058_phase_hide_prediction_output"),
     ]
 
     operations = [
         migrations.RemoveField(
-            model_name='competition',
-            name='chahub_data_hash',
+            model_name="competition",
+            name="chahub_data_hash",
         ),
         migrations.RemoveField(
-            model_name='competition',
-            name='chahub_needs_retry',
+            model_name="competition",
+            name="chahub_needs_retry",
         ),
         migrations.RemoveField(
-            model_name='competition',
-            name='chahub_timestamp',
+            model_name="competition",
+            name="chahub_timestamp",
         ),
         migrations.RemoveField(
-            model_name='competition',
-            name='deleted',
+            model_name="competition",
+            name="deleted",
         ),
         migrations.RemoveField(
-            model_name='competitionparticipant',
-            name='chahub_data_hash',
+            model_name="competitionparticipant",
+            name="chahub_data_hash",
         ),
         migrations.RemoveField(
-            model_name='competitionparticipant',
-            name='chahub_needs_retry',
+            model_name="competitionparticipant",
+            name="chahub_needs_retry",
         ),
         migrations.RemoveField(
-            model_name='competitionparticipant',
-            name='chahub_timestamp',
+            model_name="competitionparticipant",
+            name="chahub_timestamp",
         ),
         migrations.RemoveField(
-            model_name='competitionparticipant',
-            name='deleted',
+            model_name="competitionparticipant",
+            name="deleted",
         ),
         migrations.RemoveField(
-            model_name='phase',
-            name='chahub_data_hash',
+            model_name="phase",
+            name="chahub_data_hash",
         ),
         migrations.RemoveField(
-            model_name='phase',
-            name='chahub_needs_retry',
+            model_name="phase",
+            name="chahub_needs_retry",
         ),
         migrations.RemoveField(
-            model_name='phase',
-            name='chahub_timestamp',
+            model_name="phase",
+            name="chahub_timestamp",
         ),
         migrations.RemoveField(
-            model_name='phase',
-            name='deleted',
+            model_name="phase",
+            name="deleted",
         ),
         migrations.RemoveField(
-            model_name='submission',
-            name='chahub_data_hash',
+            model_name="submission",
+            name="chahub_data_hash",
         ),
         migrations.RemoveField(
-            model_name='submission',
-            name='chahub_needs_retry',
+            model_name="submission",
+            name="chahub_needs_retry",
         ),
         migrations.RemoveField(
-            model_name='submission',
-            name='chahub_timestamp',
+            model_name="submission",
+            name="chahub_timestamp",
         ),
         migrations.RemoveField(
-            model_name='submission',
-            name='deleted',
+            model_name="submission",
+            name="deleted",
         ),
     ]

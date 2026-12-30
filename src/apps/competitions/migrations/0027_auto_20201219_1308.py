@@ -4,14 +4,13 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0026_auto_20201110_1932'),
+        ("competitions", "0026_auto_20201110_1932"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='phasetaskinstance',
-            options={'ordering': ['order_index', 'task']},
+            name="phasetaskinstance",
+            options={"ordering": ["order_index", "task"]},
         ),
     ]

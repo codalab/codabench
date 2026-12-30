@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0024_auto_20201021_2356'),
+        ("competitions", "0024_auto_20201021_2356"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='submission',
-            name='is_specific_task_re_run',
+            model_name="submission",
+            name="is_specific_task_re_run",
             field=models.BooleanField(default=False),
         ),
     ]

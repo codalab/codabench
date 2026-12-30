@@ -4,11 +4,9 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0054_auto_20250321_1341'),
-        ('competitions', '0055_merge_20250324_0650'),
+        ("competitions", "0054_auto_20250321_1341"),
+        ("competitions", "0055_merge_20250324_0650"),
     ]
 
-    operations = [
-    ]
+    operations = []

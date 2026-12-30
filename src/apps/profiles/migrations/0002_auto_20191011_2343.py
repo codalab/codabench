@@ -4,25 +4,24 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0001_initial'),
+        ("profiles", "0001_initial"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='user',
-            name='rabbitmq_password',
+            model_name="user",
+            name="rabbitmq_password",
             field=models.CharField(blank=True, max_length=36, null=True),
         ),
         migrations.AddField(
-            model_name='user',
-            name='rabbitmq_queue_limit',
+            model_name="user",
+            name="rabbitmq_queue_limit",
             field=models.PositiveIntegerField(blank=True, default=5),
         ),
         migrations.AddField(
-            model_name='user',
-            name='rabbitmq_username',
+            model_name="user",
+            name="rabbitmq_username",
             field=models.CharField(blank=True, max_length=36, null=True),
         ),
     ]

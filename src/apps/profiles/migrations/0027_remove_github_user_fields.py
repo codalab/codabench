@@ -4,38 +4,37 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0026_remove_github_user_info'),
+        ("profiles", "0026_remove_github_user_info"),
     ]
 
     operations = [
         migrations.RemoveField(
-            model_name='user',
-            name='avatar_url',
+            model_name="user",
+            name="avatar_url",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='bio',
+            model_name="user",
+            name="bio",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='company',
+            model_name="user",
+            name="company",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='github_uid',
+            model_name="user",
+            name="github_uid",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='html_url',
+            model_name="user",
+            name="html_url",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='name',
+            model_name="user",
+            name="name",
         ),
         migrations.RemoveField(
-            model_name='user',
-            name='url',
+            model_name="user",
+            name="url",
         ),
     ]

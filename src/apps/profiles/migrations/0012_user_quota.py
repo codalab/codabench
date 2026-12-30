@@ -5,15 +5,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0011_auto_20230902_0936'),
+        ("profiles", "0011_auto_20230902_0936"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='user',
-            name='quota',
+            model_name="user",
+            name="quota",
             field=models.BigIntegerField(default=settings.DEFAULT_USER_QUOTA),
         ),
     ]

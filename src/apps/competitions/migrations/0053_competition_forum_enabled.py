@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0052_auto_20250129_1058'),
+        ("competitions", "0052_auto_20250129_1058"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='competition',
-            name='forum_enabled',
+            model_name="competition",
+            name="forum_enabled",
             field=models.BooleanField(default=True),
         ),
     ]

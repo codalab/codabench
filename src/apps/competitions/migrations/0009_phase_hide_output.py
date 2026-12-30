@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0008_auto_20200128_2236'),
+        ("competitions", "0008_auto_20200128_2236"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='phase',
-            name='hide_output',
+            model_name="phase",
+            name="hide_output",
             field=models.BooleanField(default=False),
         ),
     ]

@@ -6,7 +6,7 @@ from django.db import migrations
 
 
 def set_blank_fact_sheet_to_null(apps, schema_editor):
-    Competition = apps.get_model('competitions', 'Competition')
+    Competition = apps.get_model("competitions", "Competition")
     for comp in Competition.objects.all():
         if comp.fact_sheet == "":
             comp.fact_sheet = None
@@ -14,16 +14,17 @@ def set_blank_fact_sheet_to_null(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0025_submission_is_specific_task_re_run'),
+        ("competitions", "0025_submission_is_specific_task_re_run"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='competition',
-            name='fact_sheet',
-            field=django.contrib.postgres.fields.jsonb.JSONField(blank=True, default=None, max_length=4096, null=True),
+            model_name="competition",
+            name="fact_sheet",
+            field=django.contrib.postgres.fields.jsonb.JSONField(
+                blank=True, default=None, max_length=4096, null=True
+            ),
         ),
         migrations.RunPython(set_blank_fact_sheet_to_null, migrations.RunPython.noop),
     ]

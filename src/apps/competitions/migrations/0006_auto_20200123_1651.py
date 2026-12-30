@@ -4,18 +4,17 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0005_auto_20191218_1818'),
+        ("competitions", "0005_auto_20191218_1818"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='page',
-            options={'ordering': ('index',)},
+            name="page",
+            options={"ordering": ("index",)},
         ),
         migrations.RemoveField(
-            model_name='submission',
-            name='score',
+            model_name="submission",
+            name="score",
         ),
     ]

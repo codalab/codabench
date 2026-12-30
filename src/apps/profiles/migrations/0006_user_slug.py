@@ -17,16 +17,15 @@ def undo_slug(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0005_auto_20201114_0323'),
+        ("profiles", "0005_auto_20201114_0323"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='user',
-            name='slug',
-            field=models.SlugField(default='', unique=False),
+            model_name="user",
+            name="slug",
+            field=models.SlugField(default="", unique=False),
         ),
         migrations.RunPython(set_slug_to_username, undo_slug),
     ]

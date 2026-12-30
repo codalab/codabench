@@ -1,7 +1,6 @@
-from .base import *  # noqa: F401,F403
+from .base import *
 
-
-ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS").split(",")
+ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS').split(',')
 
 CORS_ORIGIN_ALLOW_ALL = False
 DEBUG = False
@@ -11,8 +10,8 @@ DEBUG = False
 # =============================================================================
 INSTALLED_APPS += ('whitenoise',)
 
-STORAGES["staticfiles"] = {
-    "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+STORAGES['staticfiles'] = {
+	'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
 }
 
 MIDDLEWARE += ('whitenoise.middleware.WhiteNoiseMiddleware',)
@@ -27,4 +26,6 @@ SECURE_SSL_REDIRECT = True
 # =========================================================================
 # Email
 # =========================================================================
-EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_BACKEND = os.environ.get(
+	'EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend'
+)

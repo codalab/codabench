@@ -4,7 +4,6 @@ from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("datasets", "0014_alter_data_file_size"),
         ("datasets", "0014_merge_20251212_0942"),

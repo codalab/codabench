@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0003_auto_20191122_1942'),
+        ("profiles", "0003_auto_20191122_1942"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='user',
-            name='is_bot',
+            model_name="user",
+            name="is_bot",
             field=models.BooleanField(default=False),
         ),
     ]

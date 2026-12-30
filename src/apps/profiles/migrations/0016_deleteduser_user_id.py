@@ -4,15 +4,14 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('profiles', '0015_deleteduser'),
+        ("profiles", "0015_deleteduser"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='deleteduser',
-            name='user_id',
+            model_name="deleteduser",
+            name="user_id",
             field=models.IntegerField(blank=True, null=True),
         ),
     ]

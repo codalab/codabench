@@ -17,6 +17,7 @@ Closing the connections of the current thread once the error page is rendered
 fixes that: a connection that is obsolete or unusable is dropped and the next
 error page opens a fresh one.
 """
+
 import functools
 import logging
 
@@ -27,25 +28,27 @@ logger = logging.getLogger(__name__)
 
 
 def _close_old_connections():
-    # Do not close a connection in the middle of a transaction (tests, ATOMIC_REQUESTS...)
-    for conn in connections.all(initialized_only=True):
-        if not conn.in_atomic_block:
-            conn.close_if_unusable_or_obsolete()
+	# Do not close a connection in the middle of a transaction (tests, ATOMIC_REQUESTS...)
+	for conn in connections.all(initialized_only=True):
+		if not conn.in_atomic_block:
+			conn.close_if_unusable_or_obsolete()
 
 
 def _close_db_connections_after(view):
-    @functools.wraps(view)
-    def wrapper(request, *args, **kwargs):
-        try:
-            return view(request, *args, **kwargs)
-        finally:
-            # Never let the cleanup replace the error page, or the exception raised while rendering it
-            try:
-                _close_old_connections()
-            except Exception:
-                logger.exception("Could not close the database connections after rendering an error page")
+	@functools.wraps(view)
+	def wrapper(request, *args, **kwargs):
+		try:
+			return view(request, *args, **kwargs)
+		finally:
+			# Never let the cleanup replace the error page, or the exception raised while rendering it
+			try:
+				_close_old_connections()
+			except Exception:
+				logger.exception(
+					'Could not close the database connections after rendering an error page'
+				)
 
-    return wrapper
+	return wrapper
 
 
 page_not_found = _close_db_connections_after(defaults.page_not_found)

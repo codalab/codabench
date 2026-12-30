@@ -4,15 +4,16 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('datasets', '0002_auto_20190925_2256'),
+        ("datasets", "0002_auto_20190925_2256"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='data',
-            name='file_size',
-            field=models.DecimalField(blank=True, decimal_places=2, max_digits=10, null=True),
+            model_name="data",
+            name="file_size",
+            field=models.DecimalField(
+                blank=True, decimal_places=2, max_digits=10, null=True
+            ),
         ),
     ]

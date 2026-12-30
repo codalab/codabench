@@ -4,20 +4,19 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
-        ('competitions', '0066_tag_tagcategory_competition_tags_tag_category_and_more'),
+        ("competitions", "0066_tag_tagcategory_competition_tags_tag_category_and_more"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='tag',
-            name='name',
-            field=models.CharField(default='Other', max_length=256),
+            model_name="tag",
+            name="name",
+            field=models.CharField(default="Other", max_length=256),
         ),
         migrations.AlterField(
-            model_name='tagcategory',
-            name='name',
-            field=models.CharField(default='Other', max_length=256, unique=True),
+            model_name="tagcategory",
+            name="name",
+            field=models.CharField(default="Other", max_length=256, unique=True),
         ),
     ]
