@@ -26,7 +26,7 @@ services:
     platform: ${PLATFORM}
     image: compute_worker_dev
     deploy:
-      ressources: 4
+      replicas: 4
     build:
       context: .
       dockerfile: packaging/container/Containerfile.compute_worker
